@@ -1,9 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/env";
 
 /** Klien Supabase untuk Server Component, Server Action, dan Route Handler. */
 export async function createClient() {
+  await io(); // klien Supabase membaca jam (cek kedaluwarsa sesi): selalu per request, bukan prerender
   const cookieStore = await cookies();
 
   return createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {

@@ -1,5 +1,4 @@
 import { cache } from "react";
-import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -19,18 +18,19 @@ export interface SessionUser {
 /** Pengguna yang sedang login (diverifikasi lewat JWT claims) + profilnya. Di-cache per request. */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (!isSupabaseConfigured) return null;
-  await io(); // getClaims membaca jam (cek kedaluwarsa token): sesi selalu per request, bukan prerender
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (error || !claims?.sub) return null;
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("full_name, avatar_url, role")
     .eq("id", claims.sub)
     .maybeSingle();
+  // Tetap jalan sebagai peserta (tanpa hak admin), tapi jangan sampai tak terlihat di log.
+  if (profileError) console.error("Gagal membaca profil pengguna:", profileError.message);
 
   const email = typeof claims.email === "string" ? claims.email : null;
   return {

@@ -1,0 +1,111 @@
+// Template import soal (Excel & CSV) beserta contoh orisinal untuk tiap subtes.
+import ExcelJS from "exceljs";
+import Papa from "papaparse";
+import { TEMPLATE_COLUMNS } from "./question-input.ts";
+
+type TemplateRow = Partial<Record<(typeof TEMPLATE_COLUMNS)[number], string | number>>;
+
+export const TEMPLATE_EXAMPLES: TemplateRow[] = [
+  {
+    subtes: "TWK",
+    topik: "Pilar Negara",
+    soal: "Nilai Pancasila yang paling tepat diterapkan ketika warga desa memutuskan lokasi pembangunan balai warga adalah nilai sila ke-…",
+    opsi_a: "pertama",
+    opsi_b: "kedua",
+    opsi_c: "ketiga",
+    opsi_d: "keempat",
+    opsi_e: "kelima",
+    kunci: "D",
+    pembahasan:
+      "Sila keempat menekankan pengambilan keputusan bersama melalui musyawarah untuk mufakat, sesuai dengan cara warga memutuskan lokasi balai.",
+  },
+  {
+    subtes: "TIU",
+    topik: "Numerik - Deret Angka",
+    soal: "Bilangan berikutnya dari deret 2, 5, 11, 23, 47, … adalah",
+    opsi_a: 94,
+    opsi_b: 95,
+    opsi_c: 96,
+    opsi_d: 97,
+    opsi_e: 98,
+    kunci: "B",
+    pembahasan: "Setiap suku = suku sebelumnya × 2 + 1. Jadi 47 × 2 + 1 = 95.",
+  },
+  {
+    subtes: "TKP",
+    topik: "Pelayanan Publik",
+    soal: "Seorang warga datang ke loket Anda lima menit sebelum layanan tutup dengan berkas yang belum lengkap. Sikap Anda adalah …",
+    opsi_a: "Menolak karena jam layanan hampir berakhir",
+    opsi_b: "Meminta warga datang lagi besok tanpa penjelasan",
+    opsi_c: "Menerima berkas apa adanya agar warga tidak kecewa",
+    opsi_d: "Menjelaskan kekurangan berkas dan memberikan daftar persyaratan",
+    opsi_e: "Memeriksa berkas, menjelaskan kekurangannya dengan rinci, dan memastikan warga tahu cara melengkapinya agar segera diproses",
+    bobot_a: 1,
+    bobot_b: 2,
+    bobot_c: 3,
+    bobot_d: 4,
+    bobot_e: 5,
+    pembahasan:
+      "Pelayanan terbaik tetap mengikuti aturan (berkas harus lengkap) sambil membantu warga secara aktif sampai urusannya bisa diproses.",
+  },
+];
+
+const GUIDE: [string, string][] = [
+  ["subtes", "Wajib. TWK, TIU, atau TKP."],
+  ["topik", "Opsional. Nama sub-materi; dibuat otomatis bila belum ada."],
+  ["soal", "Wajib. Teks soal. Rumus boleh ditulis di antara tanda $ … $."],
+  ["gambar", "Opsional. URL gambar soal (https://…)."],
+  ["opsi_a … opsi_e", "Minimal opsi A dan B. Opsi harus berurutan (A, B, C, …) tanpa lompatan."],
+  ["kunci", "Wajib untuk TWK/TIU: huruf opsi yang benar (A–E). Kosongkan untuk TKP."],
+  ["bobot_a … bobot_e", "Wajib untuk TKP: nilai 1–5 untuk tiap opsi, minimal satu opsi bernilai 5. Kosongkan untuk TWK/TIU."],
+  ["pembahasan", "Opsional, tetapi sangat disarankan. Ditampilkan setelah ujian selesai."],
+  ["", ""],
+  ["Catatan", "Jika ada satu baris yang salah, tidak ada soal yang disimpan. Perbaiki baris yang ditandai lalu unggah lagi."],
+  ["", "Maksimal 1.000 soal dan 5 MB per file. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
+];
+
+export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "AyoASN";
+
+  const sheet = wb.addWorksheet("Soal", { views: [{ state: "frozen", ySplit: 1 }] });
+  sheet.columns = TEMPLATE_COLUMNS.map((key) => ({
+    header: key,
+    key,
+    width: key === "soal" || key === "pembahasan" ? 60 : key.startsWith("opsi") ? 28 : key === "topik" ? 24 : 10,
+  }));
+  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E06AA" } };
+  for (const ex of TEMPLATE_EXAMPLES) sheet.addRow(ex);
+  sheet.eachRow((row, n) => {
+    if (n > 1) row.alignment = { vertical: "top", wrapText: true };
+  });
+  // Pilihan subtes sebagai dropdown untuk 1.000 baris pertama.
+  for (let r = 2; r <= 1001; r++) {
+    sheet.getCell(`A${r}`).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: ['"TWK,TIU,TKP"'],
+    };
+  }
+
+  const guide = wb.addWorksheet("Petunjuk");
+  guide.columns = [
+    { header: "Kolom", key: "k", width: 22 },
+    { header: "Keterangan", key: "v", width: 100 },
+  ];
+  guide.getRow(1).font = { bold: true };
+  for (const [k, v] of GUIDE) guide.addRow({ k, v });
+
+  // writeBuffer() berupa Node Buffer; salin ke Uint8Array biasa untuk body Response.
+  return Uint8Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+}
+
+export function buildCsvTemplate(): string {
+  const csv = Papa.unparse({
+    fields: [...TEMPLATE_COLUMNS],
+    data: TEMPLATE_EXAMPLES.map((ex) => TEMPLATE_COLUMNS.map((c) => ex[c] ?? "")),
+  });
+  // BOM agar Excel membaca UTF-8 dengan benar.
+  return `\uFEFF${csv}\r\n`;
+}

@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Palet diambil dari logo AyoASN: indigo #1E06AA & kuning #FFD900 */
+@theme {
+  --color-brand-50: #eeebfc;
+  --color-brand-100: #dcd6fa;
+  --color-brand-200: #b9adf5;
+  --color-brand-300: #8f7dee;
+  --color-brand-400: #5f45e2;
+  --color-brand-500: #3a1dcb;
+  --color-brand-600: #1e06aa;
+  --color-brand-700: #19058c;
+  --color-brand-800: #14046f;
+  --color-brand-900: #0f0354;
+  --color-brand-950: #090233;
+
+  --color-accent-50: #fffbe0;
+  --color-accent-100: #fff5b3;
+  --color-accent-200: #ffec66;
+  --color-accent-300: #ffe433;
+  --color-accent-400: #ffd900;
+  --color-accent-500: #e6c300;
+  --color-accent-600: #b39800;
+  --color-accent-700: #806c00;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}

@@ -1,0 +1,522 @@
+-- =============================================================================
+-- AyoASN — data awal (idempoten)
+-- =============================================================================
+
+-- Kategori
+insert into public.categories (id, slug, name, description, sort_order) values
+  ('10000000-0000-4000-8000-000000000001', 'cpns', 'CPNS',
+   'Latihan SKD untuk seleksi Calon Pegawai Negeri Sipil.', 1),
+  ('10000000-0000-4000-8000-000000000002', 'sekolah-kedinasan', 'Sekolah Kedinasan',
+   'Latihan SKD untuk seleksi masuk sekolah kedinasan.', 2),
+  ('10000000-0000-4000-8000-000000000003', 'pppk', 'PPPK',
+   'Latihan untuk seleksi Pegawai Pemerintah dengan Perjanjian Kerja.', 3)
+on conflict (id) do nothing;
+
+-- Preset ambang batas
+insert into public.passing_presets (name, twk, tiu, tkp) values
+  ('CPNS Umum', 65, 80, 166),
+  ('Sekolah Kedinasan', 65, 80, 156)
+on conflict (name) do nothing;
+
+-- Sub-materi
+insert into public.topics (subtest, name) values
+  ('TWK', 'Nasionalisme'),
+  ('TWK', 'Integritas'),
+  ('TWK', 'Bela Negara'),
+  ('TWK', 'Pilar Negara'),
+  ('TWK', 'Bahasa Indonesia'),
+  ('TIU', 'Verbal - Analogi'),
+  ('TIU', 'Verbal - Silogisme'),
+  ('TIU', 'Verbal - Analitis'),
+  ('TIU', 'Numerik - Hitung Cepat'),
+  ('TIU', 'Numerik - Deret Angka'),
+  ('TIU', 'Numerik - Perbandingan Kuantitatif'),
+  ('TIU', 'Numerik - Soal Cerita'),
+  ('TIU', 'Figural - Analogi'),
+  ('TIU', 'Figural - Ketidaksamaan'),
+  ('TIU', 'Figural - Serial'),
+  ('TKP', 'Pelayanan Publik'),
+  ('TKP', 'Jejaring Kerja'),
+  ('TKP', 'Sosial Budaya'),
+  ('TKP', 'Teknologi Informasi dan Komunikasi'),
+  ('TKP', 'Profesionalisme'),
+  ('TKP', 'Anti Radikalisme')
+on conflict (subtest, name) do nothing;
+
+-- Paket demo (gratis). Aturan SKD: TWK 30 → TIU 35 → TKP 45, 100 menit.
+insert into public.packages (id, category_id, slug, title, description, difficulty,
+                             duration_minutes, is_premium, shuffle_questions, shuffle_options, is_published)
+values (
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  'tryout-skd-demo-1',
+  'Tryout SKD Demo #1',
+  'Paket latihan gratis untuk mencoba alur ujian CAT AyoASN dari awal sampai pembahasan.',
+  'sedang', 100, false, false, false, true
+)
+on conflict (id) do nothing;
+
+insert into public.package_sections (package_id, subtest, sort_order, question_count, passing_grade, correct_points) values
+  ('20000000-0000-4000-8000-000000000001', 'TWK', 1, 30, 65, 5),
+  ('20000000-0000-4000-8000-000000000001', 'TIU', 2, 35, 80, 5),
+  ('20000000-0000-4000-8000-000000000001', 'TKP', 3, 45, 166, 5)
+on conflict (package_id, subtest) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- 110 soal demo orisinal untuk paket demo (TWK 30, TIU 35, TKP 45).
+-- Hanya diisi bila paket demo masih kosong, sehingga seed tetap idempoten.
+-- Kolom: subtes, sub-materi, soal, opsi A–E, kunci (TWK/TIU), bobot A–E (TKP), pembahasan.
+-- Pembahasan TKP yang kosong diisi otomatis dari opsi berbobot 5.
+-- -----------------------------------------------------------------------------
+do $seed$
+declare
+  v_pkg constant uuid := '20000000-0000-4000-8000-000000000001';
+  r     record;
+  qid   uuid;
+  pos   int := 0;
+begin
+  if exists (select 1 from public.package_questions where package_id = v_pkg) then
+    return;
+  end if;
+
+  for r in
+    select * from (values
+    -- ============================ TWK ============================
+    ('TWK', 'Pilar Negara',
+     'Kepala desa mengajak warga bermusyawarah untuk menentukan lokasi balai desa baru hingga dicapai mufakat. Sikap tersebut paling mencerminkan pengamalan Pancasila sila ke …',
+     array['pertama','kedua','ketiga','kelima','keempat'], 'E'::text, null::int[],
+     'Sila keempat, "Kerakyatan yang dipimpin oleh hikmat kebijaksanaan dalam permusyawaratan/perwakilan", menekankan musyawarah untuk mencapai mufakat.'),
+    ('TWK', 'Pilar Negara',
+     'Ketentuan bahwa "Negara Indonesia adalah negara hukum" tercantum dalam UUD NRI Tahun 1945 …',
+     array['Pasal 1 ayat (1)','Pasal 1 ayat (2)','Pasal 1 ayat (3)','Pasal 27 ayat (1)','Pasal 28D ayat (1)'], 'C', null,
+     'Pasal 1 ayat (3) hasil amendemen ketiga (2001) menegaskan bahwa Indonesia adalah negara hukum.'),
+    ('TWK', 'Pilar Negara',
+     'Semboyan Bhinneka Tunggal Ika diambil dari kitab …',
+     array['Negarakertagama karya Mpu Prapanca','Sutasoma karya Mpu Tantular','Arjunawiwaha karya Mpu Kanwa','Pararaton','Bharatayuddha karya Mpu Sedah'], 'B', null,
+     'Frasa "Bhinneka tunggal ika tan hana dharma mangrwa" terdapat dalam kakawin Sutasoma karya Mpu Tantular (abad ke-14).'),
+    ('TWK', 'Pilar Negara',
+     'UUD 1945, yang Pembukaannya memuat rumusan Pancasila, disahkan oleh PPKI pada tanggal …',
+     array['1 Juni 1945','22 Juni 1945','17 Agustus 1945','18 Agustus 1945','29 Mei 1945'], 'D', null,
+     'Sidang PPKI 18 Agustus 1945 mengesahkan UUD 1945 serta memilih Presiden dan Wakil Presiden. 1 Juni 1945 adalah hari lahir Pancasila, 22 Juni 1945 tanggal Piagam Jakarta.'),
+    ('TWK', 'Pilar Negara',
+     'Lembaga negara yang berwenang menguji undang-undang terhadap Undang-Undang Dasar adalah …',
+     array['Mahkamah Konstitusi','Mahkamah Agung','Komisi Yudisial','Dewan Perwakilan Rakyat','Majelis Permusyawaratan Rakyat'], 'A', null,
+     'Pasal 24C ayat (1) UUD 1945: MK berwenang menguji undang-undang terhadap UUD. Mahkamah Agung menguji peraturan di bawah undang-undang terhadap undang-undang.'),
+    ('TWK', 'Pilar Negara',
+     'Tujuan negara Indonesia, seperti melindungi segenap bangsa dan memajukan kesejahteraan umum, tercantum dalam Pembukaan UUD 1945 alinea …',
+     array['pertama','keempat','ketiga','kedua','kedua dan ketiga'], 'B', null,
+     'Alinea keempat memuat tujuan negara, bentuk negara, dan dasar negara (Pancasila).'),
+    ('TWK', 'Nasionalisme',
+     'Isi ikrar ketiga Sumpah Pemuda 28 Oktober 1928 adalah …',
+     array['bertumpah darah yang satu, tanah Indonesia','berbangsa yang satu, bangsa Indonesia','menjunjung bahasa persatuan, bahasa Indonesia','bersatu dalam satu pemerintahan Indonesia','berpegang pada satu dasar negara, Pancasila'], 'C', null,
+     'Ikrar ketiga berbunyi "Kami putra dan putri Indonesia menjunjung bahasa persatuan, bahasa Indonesia."'),
+    ('TWK', 'Nasionalisme',
+     'Tanggal berdirinya Budi Utomo, yang kini diperingati sebagai Hari Kebangkitan Nasional, adalah …',
+     array['28 Oktober 1928','10 November 1945','16 Oktober 1905','2 Mei 1922','20 Mei 1908'], 'E', null,
+     'Budi Utomo berdiri pada 20 Mei 1908, dan tanggal itu ditetapkan sebagai Hari Kebangkitan Nasional.'),
+    ('TWK', 'Nasionalisme',
+     'Sikap nasionalisme yang tepat di era globalisasi adalah …',
+     array['menolak semua produk dan budaya asing','mengutamakan produk dalam negeri sambil tetap terbuka pada kerja sama internasional yang menguntungkan','meniru gaya hidup bangsa lain agar dianggap modern','menganggap bangsa sendiri paling unggul dibanding bangsa lain','tidak peduli asal produk selama harganya murah'], 'B', null,
+     'Nasionalisme yang sehat mencintai produk dan budaya sendiri tanpa menutup diri, bukan chauvinisme maupun xenosentrisme.'),
+    ('TWK', 'Nasionalisme',
+     'Paham yang mengagungkan bangsa sendiri secara berlebihan dan merendahkan bangsa lain disebut …',
+     array['patriotisme','kosmopolitanisme','internasionalisme','chauvinisme','primordialisme'], 'D', null,
+     'Chauvinisme adalah nasionalisme sempit yang menganggap bangsa sendiri paling unggul. Primordialisme mengutamakan ikatan suku atau daerah.'),
+    ('TWK', 'Nasionalisme',
+     'Pada 16 Agustus 1945 golongan muda membawa Soekarno dan Hatta ke Rengasdengklok. Tujuan utama peristiwa itu adalah …',
+     array['menjauhkan keduanya dari pengaruh Jepang dan mendesak agar proklamasi segera dilaksanakan','menyusun naskah proklamasi di tempat yang aman','mempersiapkan sidang PPKI','menghindari serangan tentara Sekutu','menemui Laksamana Maeda'], 'A', null,
+     'Golongan muda ingin kemerdekaan segera diproklamasikan tanpa menunggu janji Jepang, sehingga Soekarno dan Hatta diamankan dari pengaruh Jepang.'),
+    ('TWK', 'Nasionalisme',
+     'Lagu Indonesia Raya karya W.R. Supratman pertama kali diperdengarkan di depan umum pada …',
+     array['Proklamasi 17 Agustus 1945','Kongres Pemuda I tahun 1926','Kongres Pemuda II tahun 1928','sidang BPUPKI tahun 1945','pendirian Budi Utomo tahun 1908'], 'C', null,
+     'W.R. Supratman memperdengarkan Indonesia Raya secara instrumental dengan biola pada penutupan Kongres Pemuda II, 28 Oktober 1928.'),
+    ('TWK', 'Integritas',
+     'Anda bertugas memproses perizinan. Setelah izinnya terbit, seorang pemohon memberikan amplop berisi uang sebagai "tanda terima kasih". Tindakan yang sesuai ketentuan adalah …',
+     array['menerimanya karena izin sudah selesai diproses','menerima lalu membagikannya kepada rekan satu unit','menerima asalkan nilainya kecil','menyerahkannya kepada atasan untuk kas kantor','menolaknya; bila terlanjur diterima, melaporkannya ke KPK paling lambat 30 hari kerja'], 'E', null,
+     'Gratifikasi yang berhubungan dengan jabatan wajib ditolak atau dilaporkan ke KPK paling lambat 30 hari kerja sejak diterima (UU 20/2001 Pasal 12C).'),
+    ('TWK', 'Integritas',
+     'Integritas paling tepat diartikan sebagai …',
+     array['kemampuan menyelesaikan pekerjaan dengan cepat','kesesuaian antara pikiran, ucapan, dan tindakan dengan nilai serta norma yang dianut','kepatuhan penuh kepada atasan dalam segala hal','kecerdasan dalam mengambil keputusan','keberanian menyampaikan pendapat'], 'B', null,
+     'Integritas berarti bertindak konsisten dengan nilai dan norma yang diyakini, termasuk saat tidak diawasi.'),
+    ('TWK', 'Integritas',
+     'Seorang panitia pengadaan barang mengetahui bahwa salah satu peserta tender adalah perusahaan milik kakaknya. Sikap yang paling tepat adalah …',
+     array['tetap menilai karena yakin dapat bersikap objektif','memberi tahu kakaknya agar menurunkan harga penawaran','merahasiakan hubungan itu agar proses tidak terganggu','menyatakan adanya konflik kepentingan dan tidak ikut menilai penawaran tersebut','meminta perusahaan kakaknya mundur dari tender'], 'D', null,
+     'Konflik kepentingan wajib diungkapkan, dan pejabat yang bersangkutan tidak boleh terlibat dalam keputusan tersebut.'),
+    ('TWK', 'Integritas',
+     'Berikut yang bukan termasuk nilai dasar ASN BerAKHLAK adalah …',
+     array['Akuntabel','Harmonis','Komunikatif','Adaptif','Kolaboratif'], 'C', null,
+     'BerAKHLAK: Berorientasi pelayanan, Akuntabel, Kompeten, Harmonis, Loyal, Adaptif, dan Kolaboratif.'),
+    ('TWK', 'Integritas',
+     'Komisi Pemberantasan Korupsi (KPK) dibentuk berdasarkan …',
+     array['UU Nomor 30 Tahun 2002','UU Nomor 31 Tahun 1999','UU Nomor 28 Tahun 1999','UU Nomor 20 Tahun 2001','UU Nomor 5 Tahun 2014'], 'A', null,
+     'UU 30/2002 mengatur KPK. UU 31/1999 jo. UU 20/2001 mengatur tindak pidana korupsi, UU 28/1999 mengatur penyelenggara negara yang bersih dari KKN, dan UU 5/2014 adalah UU ASN yang lama.'),
+    ('TWK', 'Integritas',
+     'Saat menyusun laporan, Anda menemukan data pendukung dari tulisan orang lain. Tindakan yang sesuai prinsip integritas adalah …',
+     array['menyalin seluruhnya tanpa menyebut sumber agar laporan rapi','mengutip seperlunya dan mencantumkan sumbernya','mengubah sedikit kalimatnya agar tidak terdeteksi','tidak memakai data itu sama sekali','meminta rekan menuliskannya atas nama rekan tersebut'], 'B', null,
+     'Menggunakan karya orang lain diperbolehkan selama sumbernya dicantumkan; menyalin tanpa menyebut sumber adalah plagiarisme.'),
+    ('TWK', 'Bela Negara',
+     'Ketentuan bahwa setiap warga negara berhak dan wajib ikut serta dalam upaya pembelaan negara tercantum dalam UUD 1945 …',
+     array['Pasal 27 ayat (1)','Pasal 27 ayat (2)','Pasal 28','Pasal 30 ayat (2)','Pasal 27 ayat (3)'], 'E', null,
+     'Pasal 27 ayat (3). Adapun Pasal 30 ayat (1) mengatur hak dan kewajiban ikut serta dalam usaha pertahanan dan keamanan negara.'),
+    ('TWK', 'Bela Negara',
+     'Menurut Pasal 30 ayat (2) UUD 1945, dalam sistem pertahanan dan keamanan rakyat semesta, kedudukan rakyat adalah sebagai …',
+     array['kekuatan utama','kekuatan pendukung','kekuatan cadangan khusus','pelaksana operasi militer','pengawas TNI dan Polri'], 'B', null,
+     'TNI dan Polri berkedudukan sebagai kekuatan utama, sedangkan rakyat sebagai kekuatan pendukung.'),
+    ('TWK', 'Bela Negara',
+     'Wujud bela negara nonfisik yang paling sesuai bagi pelajar adalah …',
+     array['belajar dengan sungguh-sungguh dan menjaga nama baik sekolah','mengikuti latihan militer','membeli senjata untuk berjaga-jaga','ikut menjaga perbatasan negara','menolak semua pelajaran bahasa asing'], 'A', null,
+     'Bela negara nonfisik dilakukan sesuai peran dan profesi; bagi pelajar, peran itu adalah belajar dan berprestasi.'),
+    ('TWK', 'Bela Negara',
+     'Hari Bela Negara diperingati setiap 19 Desember untuk mengenang peristiwa …',
+     array['Pertempuran Surabaya','Serangan Umum 1 Maret','pembentukan Pemerintahan Darurat Republik Indonesia (PDRI)','Konferensi Meja Bundar','Dekret Presiden 5 Juli 1959'], 'C', null,
+     'PDRI dibentuk pada 19 Desember 1948 di Sumatra Barat setelah Agresi Militer Belanda II, sehingga pemerintahan RI tetap berjalan.'),
+    ('TWK', 'Bela Negara',
+     'Berikut termasuk ancaman nonmiliter, kecuali …',
+     array['penyebaran berita bohong yang memecah belah','peredaran narkoba','serangan siber terhadap data negara','agresi bersenjata oleh negara lain','pandemi penyakit menular'], 'D', null,
+     'Agresi bersenjata oleh negara lain adalah ancaman militer. Pilihan lainnya merupakan ancaman nonmiliter.'),
+    ('TWK', 'Bela Negara',
+     'Berikut yang bukan termasuk nilai dasar bela negara adalah …',
+     array['cinta tanah air','sadar berbangsa dan bernegara','setia pada Pancasila sebagai ideologi negara','rela berkorban untuk bangsa dan negara','mengutamakan kepentingan kelompok sendiri'], 'E', null,
+     'Nilai dasar bela negara (UU 23/2019): cinta tanah air, sadar berbangsa dan bernegara, setia pada Pancasila, rela berkorban, dan kemampuan awal bela negara.'),
+    ('TWK', 'Bahasa Indonesia',
+     'Kata yang penulisannya baku adalah …',
+     array['analisa','praktek','apotek','kwitansi','resiko'], 'C', null,
+     'Bentuk baku: analisis, praktik, apotek, kuitansi, dan risiko.'),
+    ('TWK', 'Bahasa Indonesia',
+     'Penulisan "di" yang benar terdapat pada kalimat …',
+     array['Buku itu di simpan dilemari.','Buku itu disimpan dilemari.','Buku itu di simpan di lemari.','Buku itu disimpan di lemari.','Buku itu di-simpan di-lemari.'], 'D', null,
+     '"di" sebagai awalan ditulis serangkai (disimpan), sedangkan sebagai kata depan ditulis terpisah (di lemari).'),
+    ('TWK', 'Bahasa Indonesia',
+     'Kalimat yang paling efektif adalah …',
+     array['Para hadirin-hadirin dimohon berdiri.','Para hadirin dimohon berdiri.','Para hadirin sekalian dimohon untuk berdiri.','Hadirin-hadirin sekalian dimohon berdiri.','Hadirin dimohon berdiri.'], 'E', null,
+     '"Hadirin" sudah bermakna jamak, sehingga tidak perlu ditambah "para", pengulangan, atau "sekalian".'),
+    ('TWK', 'Bahasa Indonesia',
+     'Sampah plastik membutuhkan waktu ratusan tahun untuk terurai. Sebagian besar sampah itu berakhir di sungai dan laut sehingga membahayakan biota air. Oleh karena itu, penggunaan plastik sekali pakai perlu dikurangi mulai dari rumah tangga.
+
+Gagasan utama paragraf tersebut adalah …',
+     array['penggunaan plastik sekali pakai perlu dikurangi','plastik terurai dalam waktu ratusan tahun','sampah plastik membahayakan biota air','sungai dan laut tercemar sampah','rumah tangga penghasil sampah terbanyak'], 'A', null,
+     'Kalimat simpulan yang diawali "Oleh karena itu" memuat gagasan utama; kalimat lainnya merupakan penjelas.'),
+    ('TWK', 'Bahasa Indonesia',
+     'Kata "kontemporer" bermakna …',
+     array['kuno','pada waktu yang sama atau masa kini','sementara','berlawanan','turun-temurun'], 'B', null,
+     'Kontemporer berarti pada waktu yang sama atau semasa; masa kini.'),
+    ('TWK', 'Bahasa Indonesia',
+     'Penulisan gabungan kata yang benar adalah …',
+     array['antar negara','antar-negara','Antar Negara','antarnegara','antar-Negara'], 'D', null,
+     'Unsur terikat seperti antar-, pasca-, dan pra- ditulis serangkai dengan kata yang mengikutinya.'),
+
+    -- ============================ TIU ============================
+    ('TIU', 'Verbal - Analogi', 'DOKTER : RUMAH SAKIT = … : …',
+     array['Petani : Cangkul','Nelayan : Ikan','Penulis : Buku','Koki : Masakan','Guru : Sekolah'], 'E', null,
+     'Hubungan profesi dengan tempat bekerjanya.'),
+    ('TIU', 'Verbal - Analogi', 'GERGAJI : KAYU = … : …',
+     array['Pisau : Dapur','Pena : Tinta','Gunting : Kain','Jarum : Benang','Sapu : Lantai'], 'C', null,
+     'Hubungan alat dengan bahan yang dipotong menggunakan alat itu.'),
+    ('TIU', 'Verbal - Analogi', 'HAUS : MINUM = … : …',
+     array['Kantuk : Tidur','Lelah : Kerja','Sakit : Dokter','Dingin : Salju','Gelap : Malam'], 'A', null,
+     'Hubungan keadaan dengan tindakan untuk mengatasinya.'),
+    ('TIU', 'Verbal - Analogi', 'BUKU : HALAMAN = … : …',
+     array['Jalan : Mobil','Kalimat : Kata','Air : Gelas','Kertas : Pensil','Guru : Murid'], 'B', null,
+     'Hubungan keseluruhan dengan bagian penyusunnya.'),
+    ('TIU', 'Verbal - Silogisme',
+     'Semua pegawai wajib mengikuti apel pagi. Rina adalah pegawai.
+
+Kesimpulan yang tepat adalah …',
+     array['Rina mungkin mengikuti apel pagi','Rina tidak wajib mengikuti apel pagi','Semua yang mengikuti apel pagi adalah pegawai','Rina wajib mengikuti apel pagi','Tidak dapat disimpulkan'], 'D', null,
+     'Rina termasuk himpunan pegawai, sehingga berlaku sifat seluruh pegawai.'),
+    ('TIU', 'Verbal - Silogisme',
+     'Semua mamalia bernapas dengan paru-paru. Sebagian hewan laut adalah mamalia.
+
+Kesimpulan yang tepat adalah …',
+     array['Semua hewan laut bernapas dengan paru-paru','Sebagian hewan laut bernapas dengan paru-paru','Semua yang bernapas dengan paru-paru adalah hewan laut','Tidak ada hewan laut yang bernapas dengan insang','Sebagian mamalia tidak bernapas dengan paru-paru'], 'B', null,
+     'Hewan laut yang merupakan mamalia pasti bernapas dengan paru-paru, jadi sebagian hewan laut bernapas dengan paru-paru.'),
+    ('TIU', 'Verbal - Silogisme',
+     'Jika hujan turun, jalan menjadi basah. Jalan tidak basah.
+
+Kesimpulan yang tepat adalah …',
+     array['Hujan turun','Jalan basah karena hal lain','Hujan tidak turun','Hujan turun sebentar','Tidak dapat disimpulkan'], 'C', null,
+     'Modus tollens: jika p maka q; tidak q; jadi tidak p.'),
+    ('TIU', 'Verbal - Silogisme',
+     'Jika Dimas rajin belajar, nilainya bagus. Jika nilainya bagus, Dimas mendapat beasiswa.
+
+Kesimpulan yang tepat adalah …',
+     array['Jika Dimas mendapat beasiswa, ia rajin belajar','Jika Dimas tidak rajin belajar, ia tidak mendapat beasiswa','Dimas rajin belajar dan mendapat beasiswa','Jika nilainya tidak bagus, Dimas rajin belajar','Jika Dimas rajin belajar, ia mendapat beasiswa'], 'E', null,
+     'Silogisme hipotetis: p → q dan q → r, jadi p → r. Pilihan A dan B adalah kesalahan konvers dan invers.'),
+    ('TIU', 'Verbal - Analitis',
+     'Andi lebih tinggi daripada Budi. Citra lebih pendek daripada Budi. Dedi lebih tinggi daripada Andi.
+
+Siapa yang paling tinggi?',
+     array['Andi','Budi','Citra','Dedi','Tidak dapat ditentukan'], 'D', null,
+     'Urutan dari yang tertinggi: Dedi, Andi, Budi, Citra.'),
+    ('TIU', 'Verbal - Analitis',
+     'Lima pegawai (Ani, Budi, Cici, Dodi, Eko) piket pada hari yang berbeda, Senin sampai Jumat. Budi piket hari Rabu. Ani piket sehari sebelum Budi. Cici piket hari Jumat. Dodi tidak piket hari Senin.
+
+Siapa yang piket hari Senin?',
+     array['Eko','Ani','Cici','Dodi','Budi'], 'A', null,
+     'Ani Selasa, Budi Rabu, Cici Jumat. Tersisa Senin dan Kamis; Dodi tidak Senin, jadi Dodi Kamis dan Eko Senin.'),
+    ('TIU', 'Verbal - Analitis',
+     'Tiga rumah berderet berwarna merah, kuning, dan hijau. Rumah hijau tidak berada di ujung. Rumah merah berada tepat di sebelah kiri rumah hijau.
+
+Warna rumah paling kanan adalah …',
+     array['merah','hijau','biru','kuning','tidak dapat ditentukan'], 'D', null,
+     'Hijau di tengah dan merah di kirinya (paling kiri), sehingga kuning paling kanan.'),
+    ('TIU', 'Verbal - Analitis',
+     'Andi lebih tua daripada Beni. Beni lebih tua daripada Cika. Dina lebih muda daripada Cika.
+
+Pernyataan yang pasti benar adalah …',
+     array['Dina lebih tua daripada Beni','Cika paling muda','Andi lebih tua daripada Dina','Beni paling tua','Dina seumur dengan Beni'], 'C', null,
+     'Urutan dari yang tertua: Andi, Beni, Cika, Dina.'),
+    ('TIU', 'Numerik - Hitung Cepat', '25% dari 480 + 0,5 × 120 = …',
+     array['160','170','180','190','200'], 'C', null,
+     '25% × 480 = 120 dan 0,5 × 120 = 60, jadi 120 + 60 = 180.'),
+    ('TIU', 'Numerik - Hitung Cepat', '1,25 × 64 = …',
+     array['80','72','76','84','88'], 'A', null,
+     '1,25 = 5/4, jadi 64 × 5/4 = 80.'),
+    ('TIU', 'Numerik - Hitung Cepat', '3/8 dari 640 adalah …',
+     array['220','260','200','280','240'], 'E', null,
+     '640 : 8 = 80, lalu 80 × 3 = 240.'),
+    ('TIU', 'Numerik - Hitung Cepat', '999 × 12 = …',
+     array['11.888','11.988','12.088','11.898','11.998'], 'B', null,
+     '(1.000 − 1) × 12 = 12.000 − 12 = 11.988.'),
+    ('TIU', 'Numerik - Hitung Cepat', 'Hasil dari $\sqrt{196} + 2^3$ adalah …',
+     array['20','24','18','22','26'], 'D', null,
+     '$\sqrt{196} = 14$ dan $2^3 = 8$, jadi 14 + 8 = 22.'),
+    ('TIU', 'Numerik - Deret Angka', '3, 7, 15, 31, 63, …',
+     array['95','125','127','128','131'], 'C', null,
+     'Setiap suku = suku sebelumnya × 2 + 1. Jadi 63 × 2 + 1 = 127.'),
+    ('TIU', 'Numerik - Deret Angka', '2, 5, 10, 17, 26, …',
+     array['35','37','36','39','33'], 'B', null,
+     'Selisihnya 3, 5, 7, 9, lalu 11: 26 + 11 = 37 (pola n² + 1).'),
+    ('TIU', 'Numerik - Deret Angka', '1, 1, 2, 3, 5, 8, …',
+     array['11','12','10','14','13'], 'E', null,
+     'Setiap suku adalah jumlah dua suku sebelumnya: 5 + 8 = 13.'),
+    ('TIU', 'Numerik - Deret Angka', '4, 9, 7, 12, 10, …',
+     array['15','13','8','14','17'], 'A', null,
+     'Pola +5 dan −2 berselang-seling: 10 + 5 = 15.'),
+    ('TIU', 'Numerik - Deret Angka', '81, 27, 9, 3, …',
+     array['0','1/3','1','2','3'], 'C', null,
+     'Setiap suku dibagi 3: 3 : 3 = 1.'),
+    ('TIU', 'Numerik - Deret Angka', '2, 6, 3, 9, 6, 18, …',
+     array['12','21','54','15','9'], 'D', null,
+     'Pola ×3 dan −3 berselang-seling: 18 − 3 = 15.'),
+    ('TIU', 'Numerik - Perbandingan Kuantitatif',
+     'P = 40% dari 75
+Q = 75% dari 40
+
+Hubungan P dan Q yang tepat adalah …',
+     array['P > Q','P < Q','P = Q','Hubungan P dan Q tidak dapat ditentukan','P = 2Q'], 'C', null,
+     'P = 30 dan Q = 30, jadi P = Q.'),
+    ('TIU', 'Numerik - Perbandingan Kuantitatif',
+     'Diketahui x² = 16.
+P = x
+Q = 4
+
+Hubungan P dan Q yang tepat adalah …',
+     array['P > Q','P < Q','P = Q','Hubungan P dan Q tidak dapat ditentukan','P = 2Q'], 'D', null,
+     'x bisa bernilai 4 atau −4, sehingga hubungan P dan Q tidak dapat ditentukan.'),
+    ('TIU', 'Numerik - Perbandingan Kuantitatif',
+     'P = 0,2 × 0,3
+Q = 0,5 × 0,1
+
+Hubungan P dan Q yang tepat adalah …',
+     array['P > Q','P < Q','P = Q','Hubungan P dan Q tidak dapat ditentukan','P = 2Q'], 'A', null,
+     'P = 0,06 dan Q = 0,05, jadi P > Q.'),
+    ('TIU', 'Numerik - Perbandingan Kuantitatif',
+     'P = 2/3
+Q = 0,7
+
+Hubungan P dan Q yang tepat adalah …',
+     array['P > Q','P < Q','P = Q','Hubungan P dan Q tidak dapat ditentukan','P = 2Q'], 'B', null,
+     '2/3 ≈ 0,667, lebih kecil daripada 0,7.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Sebuah mobil berangkat pukul 07.00 dengan kecepatan rata-rata 60 km/jam untuk menempuh jarak 150 km. Mobil itu tiba pukul …',
+     array['09.15','09.30','09.00','10.00','09.45'], 'B', null,
+     'Waktu tempuh = 150 : 60 = 2,5 jam. 07.00 + 2 jam 30 menit = 09.30.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Pak Amir dapat menyelesaikan sebuah pekerjaan dalam 6 hari, sedangkan Pak Budi dalam 12 hari. Jika bekerja bersama, pekerjaan itu selesai dalam … hari.',
+     array['5','3','9','6','4'], 'E', null,
+     '1/6 + 1/12 = 3/12 = 1/4 pekerjaan per hari, sehingga selesai dalam 4 hari.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Harga sebuah tas Rp200.000. Tas itu mendapat diskon 20%, lalu diskon lagi 10% dari harga setelah diskon pertama. Harga akhirnya adalah …',
+     array['Rp144.000','Rp140.000','Rp150.000','Rp156.000','Rp160.000'], 'A', null,
+     '200.000 × 0,8 = 160.000, lalu 160.000 × 0,9 = 144.000. Diskon bertingkat tidak sama dengan diskon 30%.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Rata-rata nilai 5 siswa adalah 70. Setelah seorang siswa baru bergabung, rata-ratanya menjadi 72. Nilai siswa baru itu adalah …',
+     array['74','78','80','82','84'], 'D', null,
+     'Jumlah awal 5 × 70 = 350, jumlah baru 6 × 72 = 432, jadi nilai siswa baru 432 − 350 = 82.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Perbandingan umur ayah dan anaknya adalah 7 : 2. Selisih umur mereka 30 tahun. Umur anak tersebut adalah … tahun.',
+     array['10','12','14','15','8'], 'B', null,
+     'Selisih 5 bagian = 30 tahun, jadi 1 bagian = 6 tahun. Umur anak = 2 × 6 = 12 tahun.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Rina menabung Rp2.000.000 dengan bunga tunggal 6% per tahun. Besar bunga yang diterimanya setelah 8 bulan adalah …',
+     array['Rp60.000','Rp96.000','Rp120.000','Rp80.000','Rp100.000'], 'D', null,
+     '2.000.000 × 6% × 8/12 = 80.000.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Seorang pedagang membeli barang seharga Rp120.000 dan ingin untung 25%. Barang itu harus dijual seharga …',
+     array['Rp125.000','Rp145.000','Rp150.000','Rp155.000','Rp160.000'], 'C', null,
+     '120.000 + 25% × 120.000 = 120.000 + 30.000 = 150.000.'),
+    ('TIU', 'Numerik - Soal Cerita',
+     'Lampu A berkedip setiap 6 detik dan lampu B setiap 8 detik. Keduanya baru saja berkedip bersamaan. Keduanya akan berkedip bersamaan lagi setelah … detik.',
+     array['14','48','12','36','24'], 'E', null,
+     'KPK dari 6 dan 8 adalah 24.'),
+
+    -- ============================ TKP ============================
+    ('TKP', 'Pelayanan Publik', 'Seorang warga marah-marah di loket karena antrean panjang. Sikap Anda …',
+     array['menegurnya agar tidak membuat keributan','mendengarkan keluhannya dengan tenang, meminta maaf atas ketidaknyamanan, lalu menjelaskan perkiraan waktu layanan','mendahulukan layanannya agar ia cepat tenang','menjelaskan bahwa antrean berlaku untuk semua warga dan memintanya menunggu','membiarkannya sampai ia tenang sendiri'],
+     null, array[3,5,1,4,2], null),
+    ('TKP', 'Pelayanan Publik', 'Seorang warga lanjut usia kesulitan mengisi formulir daring di kantor Anda. Sikap Anda …',
+     array['memintanya kembali bersama keluarga yang paham teknologi','memberinya buku panduan agar dipelajari sendiri','mengarahkannya ke meja bantuan','meminta warga lain di antrean membantunya','membantunya mengisi formulir sambil menjelaskan langkah-langkahnya'],
+     null, array[1,3,4,2,5], null),
+    ('TKP', 'Pelayanan Publik', 'Sistem antrean daring di kantor Anda mendadak tidak berfungsi, padahal banyak warga sudah datang. Sikap Anda …',
+     array['melaporkan gangguan ke bagian TI lalu menunggu instruksi atasan','menutup layanan sampai sistem pulih','melayani lebih dahulu warga yang Anda kenal','memberlakukan antrean manual, mengumumkannya kepada warga, dan melaporkan gangguan ke bagian TI','meminta warga menunggu tanpa kepastian waktu'],
+     null, array[4,2,1,5,3], null),
+    ('TKP', 'Pelayanan Publik', 'Seorang warga mengeluhkan layanan unit Anda di media sosial dengan nada kasar. Sikap Anda …',
+     array['membalas dengan nada yang sama agar ia jera','mengabaikannya karena disampaikan dengan kasar','menanggapi dengan sopan, meminta rincian masalahnya, dan menindaklanjutinya melalui kanal pengaduan resmi','melaporkan akunnya agar diblokir','meminta atasan yang menjawab'],
+     null, array[1,3,5,2,4], null),
+    ('TKP', 'Pelayanan Publik', 'Seorang warga menanyakan informasi yang bukan wewenang unit Anda. Sikap Anda …',
+     array['menjawab bahwa itu bukan urusan Anda','menebak jawabannya agar warga tidak kecewa','menjelaskan unit yang berwenang beserta cara menghubunginya','memintanya mencari sendiri di internet','mencatat pertanyaannya untuk ditanyakan nanti'],
+     null, array[1,2,5,3,4], null),
+    ('TKP', 'Pelayanan Publik', 'Anda menilai prosedur layanan di unit Anda terlalu panjang sehingga warga sering menunggu lama. Sikap Anda …',
+     array['menyusun usulan penyederhanaan prosedur disertai data lalu menyampaikannya kepada atasan','memotong sendiri beberapa tahapan tanpa izin','membiarkannya karena prosedur sudah ditetapkan','mengeluhkannya kepada rekan kerja','mempercepat pekerjaan Anda sendiri semampunya'],
+     null, array[5,1,3,2,4], null),
+    ('TKP', 'Pelayanan Publik', 'Seorang penyandang disabilitas netra datang untuk mengurus dokumen. Sikap Anda …',
+     array['memintanya datang bersama pendamping','menanyakan bantuan yang ia perlukan lalu membantunya sesuai kebutuhan','mendahulukannya tanpa bertanya apa pun','memberinya formulir seperti warga lain','mengarahkannya ke petugas lain'],
+     null, array[2,5,4,1,3], null),
+    ('TKP', 'Pelayanan Publik', 'Seorang warga menyampaikan kritik bahwa petugas di unit Anda kurang ramah. Sikap Anda …',
+     array['membela rekan Anda karena warga belum tentu benar','berterima kasih atas masukannya dan menyampaikannya dalam evaluasi unit','menganggapnya angin lalu','meminta warga menyebut nama petugasnya agar ditegur','memastikan Anda sendiri bersikap ramah'],
+     null, array[1,5,2,3,4], null),
+    ('TKP', 'Jejaring Kerja', 'Unit Anda memerlukan data dari instansi lain untuk program bersama, tetapi Anda belum mengenal pejabat di sana. Sikap Anda …',
+     array['menunggu instansi itu menghubungi lebih dahulu','meminta atasan yang mengurus seluruhnya','menghubungi instansi itu secara resmi, memperkenalkan diri, dan menjelaskan kebutuhan data serta manfaat kerja samanya','menggunakan data lama yang tersedia','mencari data serupa di internet'],
+     null, array[1,4,5,2,3], null),
+    ('TKP', 'Jejaring Kerja', 'Rekan dari divisi lain meminta bantuan saat pekerjaan Anda sendiri sedang banyak. Sikap Anda …',
+     array['menolak dengan alasan sibuk','membantunya sepenuhnya dan menunda pekerjaan sendiri','menyelesaikan pekerjaan mendesak lebih dahulu, lalu menyepakati waktu untuk membantunya','memintanya mencari orang lain','membantu sekadarnya'],
+     null, array[1,3,5,2,4], null),
+    ('TKP', 'Jejaring Kerja', 'Dalam rapat lintas instansi, usulan Anda ditolak oleh sebagian besar peserta. Sikap Anda …',
+     array['menerima keputusan bersama dan mendukung pelaksanaannya','tetap menjalankan usulan Anda sendiri','tidak mau terlibat dalam kegiatan berikutnya','meminta atasan membatalkan keputusan rapat','menerima, tetapi menceritakan kekecewaan kepada rekan'],
+     null, array[5,1,3,2,4], null),
+    ('TKP', 'Jejaring Kerja', 'Anda ditugaskan dalam tim baru yang anggotanya berasal dari berbagai unit dan belum saling mengenal. Sikap Anda …',
+     array['menunggu anggota lain memulai percakapan','mengajak anggota saling berkenalan dan membahas pembagian peran','bekerja sendiri agar lebih cepat','hanya berkomunikasi dengan anggota dari unit Anda','mengikuti saja arahan ketua tim'],
+     null, array[2,5,1,3,4], null),
+    ('TKP', 'Jejaring Kerja', 'Mitra kerja dari instansi lain terlambat mengirimkan bahan yang Anda perlukan. Sikap Anda …',
+     array['melaporkannya kepada pimpinannya','menghubunginya untuk menanyakan kendala dan menyepakati tenggat baru','mengerjakan bagian lain yang tidak bergantung pada bahan itu sambil menunggu','menunggu sampai bahan dikirim','menyampaikan kekecewaan kepadanya'],
+     null, array[3,5,4,2,1], null),
+    ('TKP', 'Jejaring Kerja', 'Anda diminta mewakili kantor dalam forum komunitas warga. Sikap Anda …',
+     array['menolak karena bukan bidang Anda','hadir dan hanya mendengarkan','menyiapkan bahan, hadir, aktif berdiskusi, dan membangun hubungan baik dengan komunitas','meminta rekan menggantikan','hadir sebentar lalu pulang'],
+     null, array[1,4,5,3,2], null),
+    ('TKP', 'Jejaring Kerja', 'Rekan satu tim sering terlambat menyelesaikan bagiannya sehingga pekerjaan tim terhambat. Sikap Anda …',
+     array['mengerjakan bagiannya diam-diam','melaporkannya langsung kepada atasan','mengajaknya berbicara empat mata untuk memahami kendalanya dan mencari solusi bersama','menyindirnya dalam rapat','membiarkan saja'],
+     null, array[3,4,5,1,2], null),
+    ('TKP', 'Jejaring Kerja', 'Anda memiliki informasi yang berguna bagi unit lain untuk menyelesaikan tugasnya. Sikap Anda …',
+     array['menyimpannya karena bukan tugas Anda','membagikannya sesuai ketentuan melalui jalur yang tepat','membagikannya hanya jika diminta','menjualnya kepada pihak yang membutuhkan','memberikannya hanya kepada teman dekat di unit itu'],
+     null, array[2,5,4,1,3], null),
+    ('TKP', 'Sosial Budaya', 'Anda ditempatkan di daerah yang adat dan bahasanya berbeda dari daerah asal Anda. Sikap Anda …',
+     array['mempelajari adat dan bahasa setempat serta menghormatinya','bergaul hanya dengan sesama pendatang','meminta dipindahkan ke daerah asal','mengajak warga mengikuti kebiasaan daerah asal Anda','bersikap biasa saja tanpa menyesuaikan diri'],
+     null, array[5,3,1,2,4], null),
+    ('TKP', 'Sosial Budaya', 'Di kantor, seorang rekan sering bercanda dengan menyinggung suku tertentu. Sikap Anda …',
+     array['ikut tertawa agar suasana cair','menegurnya dengan sopan dan mengingatkan bahwa candaan itu dapat menyakiti orang lain','melaporkannya ke atasan tanpa menegurnya lebih dahulu','menjauhinya','diam saja'],
+     null, array[1,5,4,3,2], null),
+    ('TKP', 'Sosial Budaya', 'Tetangga Anda yang berbeda agama sedang merayakan hari besar keagamaannya. Sikap Anda …',
+     array['menghormati perayaannya, ikut menjaga ketertiban lingkungan, dan tetap menjalin silaturahmi','tidak peduli','menyindir perayaan yang dianggap berisik','menghindari bertemu dengannya','menunggu tetangga lain bersikap lebih dahulu'],
+     null, array[5,3,1,2,4], null),
+    ('TKP', 'Sosial Budaya', 'Warga di wilayah kerja Anda menolak sebuah program pemerintah karena dianggap bertentangan dengan kebiasaan setempat. Sikap Anda …',
+     array['tetap menjalankan program tanpa memedulikan penolakan','menunda program tanpa batas waktu','berdialog dengan tokoh masyarakat untuk memahami keberatan warga dan mencari cara pelaksanaan yang sesuai','meminta aparat keamanan mendampingi pelaksanaan','melaporkannya kepada atasan lalu menunggu arahan'],
+     null, array[1,3,5,2,4], null),
+    ('TKP', 'Sosial Budaya', 'Sebagai ketua kegiatan, Anda mendapati panitia didominasi satu kelompok sehingga kelompok lain merasa tidak dilibatkan. Sikap Anda …',
+     array['membiarkannya karena panitia sudah terbentuk','mengganti seluruh panitia','melibatkan perwakilan kelompok lain dalam kepanitiaan sesuai kebutuhan','meminta kelompok lain membuat kegiatan sendiri','menjelaskan bahwa pembentukan panitia sudah sesuai aturan'],
+     null, array[2,3,5,1,4], null),
+    ('TKP', 'Sosial Budaya', 'Tetangga Anda yang lanjut usia tinggal sendiri dan jarang dikunjungi. Sikap Anda …',
+     array['tidak ikut campur urusan orang lain','sesekali mengunjunginya dan menawarkan bantuan bila diperlukan','melaporkannya ke dinas sosial','menyarankan keluarganya memindahkannya ke panti','menceritakan kondisinya kepada tetangga lain'],
+     null, array[1,5,4,3,2], null),
+    ('TKP', 'Sosial Budaya', 'Dalam diskusi kelompok, pendapat Anda berbeda dengan pendapat anggota yang lebih senior. Sikap Anda …',
+     array['mengalah demi menjaga perasaan','menyampaikan pendapat dengan sopan disertai alasan dan data, lalu menghormati keputusan bersama','memaksakan pendapat Anda','diam walaupun tidak setuju','menyampaikan ketidaksetujuan di luar forum'],
+     null, array[4,5,2,3,1], null),
+    ('TKP', 'Sosial Budaya', 'Ada kerja bakti di lingkungan rumah Anda pada hari libur, padahal Anda berencana beristirahat. Sikap Anda …',
+     array['ikut kerja bakti lalu beristirahat setelahnya','tidak ikut tanpa memberi kabar','membayar orang lain untuk menggantikan Anda','ikut sebentar lalu pulang','menitipkan konsumsi sebagai ganti'],
+     null, array[5,1,3,4,2], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Kantor Anda mulai memakai aplikasi persuratan elektronik, tetapi Anda belum terbiasa. Sikap Anda …',
+     array['tetap memakai surat kertas','mempelajari panduan dan bertanya kepada rekan yang sudah mahir hingga terbiasa','meminta rekan mengerjakan persuratan Anda','menunggu pelatihan resmi','memakai aplikasi seadanya'],
+     null, array[1,5,2,4,3], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Anda menerima surel yang mengatasnamakan bagian TI dan meminta kata sandi akun kantor Anda. Sikap Anda …',
+     array['membalas dengan kata sandi agar akun tidak diblokir','mengabaikannya saja','tidak memberikan kata sandi dan melaporkan surel itu ke bagian TI resmi','meneruskannya ke rekan-rekan untuk ditanyakan','mengganti kata sandi untuk berjaga-jaga tanpa melapor'],
+     null, array[1,3,5,2,4], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Unit Anda masih mencatat data layanan secara manual sehingga sering terjadi kesalahan. Sikap Anda …',
+     array['mengusulkan penggunaan lembar kerja atau aplikasi sederhana dan menawarkan diri membantu penerapannya','tetap mencatat secara manual dengan lebih teliti','menunggu kebijakan dari pusat','membuat aplikasi sendiri tanpa koordinasi','menyalahkan petugas pencatat'],
+     null, array[5,4,3,2,1], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Anda menemukan informasi di media sosial yang belum jelas kebenarannya tentang kebijakan instansi Anda. Sikap Anda …',
+     array['membagikannya agar rekan waspada','memeriksa kebenarannya melalui kanal resmi sebelum menanggapi atau membagikannya','mengabaikannya','membantahnya di kolom komentar tanpa data','menanyakannya di grup percakapan kantor'],
+     null, array[1,5,3,2,4], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Laptop kantor Anda berisi data pribadi warga, dan Anda ingin menyelesaikan pekerjaan di kafe. Sikap Anda …',
+     array['memakai Wi-Fi publik kafe tanpa pengaman','memakai koneksi yang aman sesuai ketentuan, mengunci layar saat ditinggal, dan menjaga kerahasiaan data','menyalin data ke flashdisk pribadi agar mudah','meninggalkan laptop sebentar saat memesan makanan','menunda pekerjaan sampai kembali ke kantor'],
+     null, array[2,5,1,3,4], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Atasan meminta Anda membuat presentasi dengan perangkat lunak yang belum Anda kuasai. Sikap Anda …',
+     array['menolak dan memakai perangkat lunak lama','meminta rekan membuatkannya','mempelajarinya melalui tutorial dan berlatih hingga presentasi selesai tepat waktu','membuatnya seadanya','menyampaikan bahwa Anda belum menguasainya dan meminta waktu tambahan untuk belajar'],
+     null, array[2,1,5,3,4], null),
+    ('TKP', 'Teknologi Informasi dan Komunikasi', 'Rekan Anda menuliskan kata sandi akun kantornya pada catatan yang ditempel di layar komputer. Sikap Anda …',
+     array['membiarkan karena itu urusannya','mengingatkannya dengan sopan tentang risiko keamanan dan menyarankan cara menyimpan kata sandi yang aman','mencatat kata sandinya untuk berjaga-jaga','melaporkannya kepada atasan','mencabut catatan itu tanpa memberi tahu'],
+     null, array[2,5,1,4,3], null),
+    ('TKP', 'Profesionalisme', 'Anda diberi tugas mendesak menjelang jam pulang. Sikap Anda …',
+     array['menyelesaikannya, bila perlu lembur, sambil mengatur prioritas','menolak karena jam kerja hampir habis','mengerjakannya besok pagi','mengerjakan setengahnya lalu pulang','meminta rekan mengerjakannya'],
+     null, array[5,1,4,3,2], null),
+    ('TKP', 'Profesionalisme', 'Anda menemukan kesalahan dalam laporan yang sudah Anda serahkan kepada atasan. Sikap Anda …',
+     array['diam saja dan berharap tidak ketahuan','segera melapor kepada atasan, mengakui kesalahan, dan menyerahkan perbaikannya','memperbaikinya diam-diam tanpa memberi tahu','menyalahkan sumber data','menunggu atasan menemukannya'],
+     null, array[1,5,4,2,3], null),
+    ('TKP', 'Profesionalisme', 'Atasan memberi Anda tugas di luar keahlian Anda. Sikap Anda …',
+     array['menolaknya karena bukan keahlian Anda','menerima, mempelajari hal yang diperlukan, dan berkonsultasi bila menemui kesulitan','menerima, tetapi mengerjakannya asal selesai','meminta rekan yang ahli mengerjakannya','menerima lalu menunda-nunda'],
+     null, array[2,5,3,4,1], null),
+    ('TKP', 'Profesionalisme', 'Anda mendapat kesempatan mengikuti pelatihan, tetapi jadwalnya bersamaan dengan pekerjaan yang belum selesai. Sikap Anda …',
+     array['menolak pelatihan','mengikuti pelatihan dan meninggalkan pekerjaan begitu saja','mengatur jadwal serta berkoordinasi dengan atasan dan rekan agar pekerjaan tetap berjalan selama pelatihan','mengikuti pelatihan sambil mengerjakan pekerjaan di kelas','meminta pelatihan ditunda'],
+     null, array[2,1,5,3,4], null),
+    ('TKP', 'Profesionalisme', 'Atasan memberi instruksi yang menurut Anda bertentangan dengan peraturan. Sikap Anda …',
+     array['menjalankannya karena itu perintah atasan','menolaknya secara terbuka di depan rekan kerja','menyampaikan keberatan dengan sopan disertai dasar aturannya dan meminta arahan yang sesuai','menjalankannya sambil mengeluh','berpura-pura lupa'],
+     null, array[1,4,5,2,3], null),
+    ('TKP', 'Profesionalisme', 'Rekan kerja meminta Anda mengisikan daftar hadirnya karena ia akan datang terlambat. Sikap Anda …',
+     array['mengisikannya karena kasihan','menolak dengan sopan dan menyarankannya mengikuti aturan yang berlaku','mengisikannya untuk kali ini saja','melaporkannya ke atasan tanpa menolak lebih dahulu','pura-pura tidak mendengar'],
+     null, array[1,5,2,4,3], null),
+    ('TKP', 'Profesionalisme', 'Target kerja unit Anda sulit dicapai dalam waktu yang ditentukan. Sikap Anda …',
+     array['menyusun rencana kerja yang realistis, membagi tugas, dan memantau kemajuannya bersama tim','menurunkan kualitas agar cepat selesai','menyerah dan melaporkan bahwa target tidak mungkin tercapai','bekerja sendiri sampai larut setiap hari','menunggu arahan atasan'],
+     null, array[5,1,2,4,3], null),
+    ('TKP', 'Anti Radikalisme', 'Anda menerima pesan berantai yang mengajak membenci pemeluk agama tertentu. Sikap Anda …',
+     array['meneruskannya ke grup lain','tidak meneruskannya, mengingatkan pengirim dengan bijak, dan melaporkan konten itu bila perlu','mengabaikannya','membalas dengan pesan yang sama kerasnya','menghapus pesan itu'],
+     null, array[1,5,3,2,4], null),
+    ('TKP', 'Anti Radikalisme', 'Seorang kenalan mengajak Anda bergabung dengan kelompok yang ingin mengganti Pancasila sebagai dasar negara. Sikap Anda …',
+     array['menolak dengan tegas dan melaporkannya kepada pihak berwenang bila ada indikasi ancaman','ikut sekadar ingin tahu','menolak tanpa berbuat apa pun','mempertimbangkannya dahulu','berdebat panjang dengannya di media sosial'],
+     null, array[5,1,4,2,3], null),
+    ('TKP', 'Anti Radikalisme', 'Seorang warga di lingkungan Anda tiba-tiba menutup diri dan sering menyebarkan ceramah bernada kebencian. Sikap Anda …',
+     array['menjauhinya','berkoordinasi dengan RT/RW dan tokoh masyarakat untuk mendekatinya secara persuasif','mengusirnya dari lingkungan','menyebarkan kabar tentangnya kepada warga lain','membiarkannya karena itu haknya'],
+     null, array[4,5,1,2,3], null),
+    ('TKP', 'Anti Radikalisme', 'Menurut Anda, cara terbaik mencegah radikalisme di kalangan remaja adalah …',
+     array['melarang remaja menggunakan internet','memperkuat pemahaman kebangsaan dan keagamaan yang moderat melalui keluarga, sekolah, dan kegiatan positif','menyerahkan sepenuhnya kepada aparat','menghukum berat remaja yang terpapar','membatasi pergaulan remaja dengan kelompok yang berbeda'],
+     null, array[3,5,4,2,1], null),
+    ('TKP', 'Anti Radikalisme', 'Dalam grup percakapan kantor, seorang rekan membagikan video yang mengagungkan aksi teror. Sikap Anda …',
+     array['ikut berkomentar mendukung','menegurnya, meminta video itu dihapus, dan melaporkannya kepada admin grup atau pihak berwenang','keluar dari grup','diam saja','menyimpan videonya'],
+     null, array[1,5,4,3,2], null),
+    ('TKP', 'Anti Radikalisme', 'Anda membaca berita tentang sebuah kelompok yang menolak keberagaman suku di daerahnya. Sikap Anda …',
+     array['menyetujui pandangan kelompok itu','menyebarkan berita itu disertai kecaman keras','memahami bahwa keberagaman adalah kekayaan bangsa dan ikut menyebarkan pesan toleransi secara positif','tidak peduli','berdebat dengan anggota kelompok itu di media sosial'],
+     null, array[1,2,5,3,4], null),
+    ('TKP', 'Anti Radikalisme', 'Seorang rekan menyatakan bahwa ASN tidak perlu taat kepada pemerintah jika berbeda paham dengan ajaran kelompoknya. Sikap Anda …',
+     array['mendiskusikannya dengan bijak dan mengingatkan kewajiban ASN untuk setia kepada Pancasila, UUD 1945, NKRI, dan pemerintah yang sah','menyetujuinya','melaporkannya kepada atasan tanpa berbicara dengannya lebih dahulu','menghindarinya','menertawakannya'],
+     null, array[5,1,4,3,2], null)
+    ) as t(subtest, topic, body, opts, kunci, bobot, pembahasan)
+  loop
+    pos := pos + 1;
+    insert into public.questions (subtest, topic_id, body, explanation)
+    values (
+      r.subtest::public.subtest,
+      (select id from public.topics where subtest = r.subtest::public.subtest and name = r.topic),
+      r.body,
+      coalesce(r.pembahasan,
+        'Jawaban terbaik (bobot 5): ' || r.opts[array_position(r.bobot, 5)] || '. Aspek yang diukur: ' || r.topic || '.')
+    )
+    returning id into qid;
+
+    insert into public.question_options (question_id, label, body, is_correct, weight)
+    select qid, chr(64 + k::int), o,
+           r.subtest <> 'TKP' and chr(64 + k::int) = r.kunci,
+           case when r.subtest = 'TKP' then r.bobot[k] end
+    from unnest(r.opts) with ordinality as u(o, k);
+
+    insert into public.package_questions (package_id, question_id, position) values (v_pkg, qid, pos);
+  end loop;
+end
+$seed$;

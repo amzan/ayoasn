@@ -1,0 +1,186 @@
+# AyoASN — Tryout Simulasi CAT SKD
+
+Aplikasi web latihan SKD (CPNS & Sekolah Kedinasan): TWK, TIU, TKP dengan penilaian di server,
+pembahasan, dan peringkat.
+
+> AyoASN adalah platform latihan mandiri, tidak berafiliasi dengan BKN, dan tidak menjamin kelulusan.
+
+**Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · Supabase
+(Postgres, Auth Google, RLS, Storage).
+
+## Status pengerjaan
+
+| Tahap | Isi | Status |
+|---|---|---|
+| (a) | Skema database, RLS, RPC ujian & penilaian, login Google | ✅ selesai |
+| (b) | Admin bank soal, import Excel/CSV, kelola paket & pengguna, statistik | ✅ selesai |
+| (c) | Halaman ujian CAT (timer server, autosave, panel nomor, ragu-ragu) | ✅ selesai |
+| (d) | Hasil, pembahasan, leaderboard | ✅ selesai |
+| (e) | Halaman publik, dashboard, 110 soal demo | ✅ selesai |
+
+## Struktur
+
+```
+app/                     Halaman (App Router)
+  auth/callback/         Tukar kode OAuth → sesi
+  auth/signout/          Keluar (POST)
+  login/  dashboard/
+  hasil/[id]/            Skor & grafik per subtes; pembahasan/ (kunci, bobot TKP, penjelasan)
+  peringkat/[id]/        Leaderboard publik per paket (nama disamarkan)
+  admin/                 Panel admin (hanya role admin)
+    _actions/            Server Actions (cek admin di setiap action)
+    soal/ paket/ import/ kategori/ topik/ pengguna/
+components/              Komponen UI (components/admin = komponen panel admin)
+lib/
+  admin/                 Validasi soal/paket (zod), parser & template import, query admin
+  supabase/              Klien server, browser, dan proxy (refresh sesi)
+  auth.ts                getSessionUser / requireUser / requireAdmin
+  errors.ts              Kode error RPC → pesan Indonesia
+  exam/types.ts          Tipe data RPC ujian
+proxy.ts                 (pengganti middleware di Next 16) proteksi rute
+supabase/
+  migrations/            Skema, RLS, RPC, storage, cron
+  seed.sql               Kategori, preset passing grade, sub-materi, paket demo + 110 soal demo orisinal
+scripts/test-db.mjs      Uji database otomatis (PGlite, tanpa Docker)
+scripts/test-import.mts  Uji parser import Excel/CSV & template
+```
+
+## Desain keamanan
+
+- Tabel `questions`, `question_options`, `package_questions` **tidak bisa dibaca peserta** (RLS + revoke).
+- Soal dikirim ke browser lewat RPC `get_attempt_questions` yang **tidak memuat** `is_correct`, `weight`,
+  atau `explanation`.
+- Peserta tidak bisa menulis langsung ke `attempts`/`attempt_answers`; semua lewat RPC:
+  `start_attempt`, `save_answer`, `submit_attempt`.
+- **Waktu dihitung dari server:** `deadline_at` ditetapkan saat mulai; `save_answer` menolak jawaban setelah
+  deadline (toleransi 5 detik) dan otomatis menutup ujian. Percobaan kedaluwarsa juga ditutup saat dibuka
+  ulang, dan oleh `pg_cron` setiap menit.
+- Penilaian (`_finalize_attempt`) dihitung di database berdasarkan konfigurasi `package_sections`
+  per paket (jumlah soal, passing grade, poin benar). LULUS hanya jika semua subtes memenuhi ambang batas.
+- Kunci, bobot TKP, dan pembahasan baru keluar lewat `get_attempt_review` setelah ujian selesai.
+- Leaderboard menyamarkan nama (mis. "Budi S.").
+- Semua RPC admin memeriksa `is_admin()` di dalam fungsi; Server Action juga memeriksa peran admin sebelum memanggilnya.
+- Admin wajib verifikasi dua langkah (TOTP): `is_admin()` hanya benar untuk sesi `aal2`, dan `/admin`
+  mengarahkan ke `/mfa` sampai kode dari aplikasi authenticator dimasukkan.
+- Soal/paket yang **pernah dikerjakan** peserta tidak bisa dihapus (cukup dinonaktifkan / dijadikan draf) agar
+  riwayat dan pembahasan tetap utuh. Opsi soal diperbarui di tempat sehingga jawaban peserta tetap sah.
+- Paket hanya bisa diterbitkan bila jumlah soal aktif tiap subtes sudah lengkap.
+
+## Panel admin (`/admin`)
+
+| Menu | Fungsi |
+|---|---|
+| Statistik | Pengguna, tryout selesai, tingkat kelulusan, tren 14 hari, rata-rata per paket, soal tersulit |
+| Bank Soal | Cari/filter, tambah & ubah soal (kunci TWK/TIU atau bobot TKP 1–5), unggah gambar, nonaktifkan/hapus |
+| Import | Unduh template `.xlsx`/`.csv` → unggah → pratinjau & daftar error per baris → simpan (semua atau tidak sama sekali), opsional langsung ke paket |
+| Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak) |
+| Kategori / Sub-materi | CRUD pengelompokan paket dan materi soal |
+| Pengguna & Akses | Cari pengguna, aktivasi/cabut paket premium (dengan tanggal berakhir opsional), jadikan/cabut admin |
+
+Skor maksimal dihitung dari konfigurasi: TWK 30 × 5 = 150, TIU 35 × 5 = 175, TKP 45 × 5 = 225 (total 550).
+
+Format import (lihat sheet *Petunjuk* di template): `subtes, topik, soal, gambar, opsi_a … opsi_e, kunci, bobot_a … bobot_e, pembahasan`.
+
+## Menjalankan secara lokal
+
+Prasyarat: Node.js 20+ dan akun [Supabase](https://supabase.com) (gratis).
+
+### 1. Pasang dependensi
+
+```bash
+npm install
+```
+
+### 2. Buat project Supabase & terapkan migrasi
+
+1. Buat project baru di Supabase Dashboard.
+2. Hubungkan & dorong migrasi (beserta seed):
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push --remote --include-seed
+   ```
+
+   Alternatif tanpa CLI: buka **SQL Editor**, jalankan isi file di `supabase/migrations/` secara berurutan,
+   lalu `supabase/seed.sql`.
+
+3. (Disarankan) Aktifkan ekstensi **pg_cron** di *Database → Extensions* sebelum `db push`, agar
+   percobaan yang kedaluwarsa ditutup otomatis. Tanpa pg_cron aplikasi tetap aman (finalisasi lazy).
+
+### 3. Aktifkan login Google
+
+1. Di [Google Cloud Console](https://console.cloud.google.com/apis/credentials) buat **OAuth Client ID**
+   (tipe *Web application*).
+   - *Authorized JavaScript origins:* `http://localhost:3000` (dan domain produksi)
+   - *Authorized redirect URIs:* `https://<project-ref>.supabase.co/auth/v1/callback`
+2. Di Supabase Dashboard → **Authentication → Sign In / Providers → Google**: aktifkan, isi Client ID & Secret.
+3. Di **Authentication → URL Configuration**:
+   - *Site URL:* `http://localhost:3000` (ganti ke domain produksi saat deploy)
+   - *Redirect URLs:* `http://localhost:3000/auth/callback` dan `https://<domain-anda>/auth/callback`
+4. Login email & password memakai provider **Email** (aktif bawaan). Tautan konfirmasi pendaftaran
+   kembali ke `/auth/callback` yang sama. SMTP bawaan Supabase sangat terbatas, jadi pasang
+   **Custom SMTP** (Authentication → Emails) sebelum produksi.
+5. CAPTCHA (Cloudflare Turnstile) untuk masuk, daftar, dan lupa password:
+   1. Di [Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) tambahkan widget
+      (mode *Managed*), dengan hostname `localhost` dan domain produksi.
+   2. Isi *Secret Key* di Supabase → **Authentication → Attack Protection → Enable CAPTCHA protection**
+      (provider Turnstile).
+   3. Isi *Site Key* di `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Jika CAPTCHA aktif di Supabase tetapi variabel
+      ini kosong, semua login email akan ditolak. Login Google tidak memakai CAPTCHA.
+
+### 4. Variabel lingkungan
+
+```bash
+cp .env.example .env.local
+```
+
+Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dari
+*Project Settings → API Keys*.
+
+### 5. Jalankan
+
+```bash
+npm run dev
+```
+
+Buka http://localhost:3000, masuk dengan Google.
+
+### 6. Jadikan akun Anda admin
+
+Setelah login pertama kali, jalankan di SQL Editor:
+
+```sql
+update public.profiles set role = 'admin'
+where id = (select id from auth.users where email = 'email-anda@gmail.com');
+```
+
+Saat membuka `/admin`, Anda diminta memindai kode QR dengan aplikasi authenticator (Google Authenticator,
+Authy, dsb.), lalu memasukkan kode 6 digitnya di setiap login berikutnya. Jika HP hilang, hapus faktornya
+di SQL Editor agar bisa mendaftar ulang:
+
+```sql
+delete from auth.mfa_factors
+where user_id = (select id from auth.users where email = 'email-anda@gmail.com');
+```
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Server pengembangan |
+| `npm run build` / `npm start` | Build & jalankan produksi |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Pemeriksaan TypeScript |
+| `npm run test:db` | Uji migrasi, seed (110 soal demo), RLS, RPC ujian & admin, penilaian & timer di Postgres (PGlite, tanpa Docker) |
+| `npm run test:import` | Uji parser import Excel/CSV dan template |
+| `npm run test:exam` | Uji antrean simpan jawaban & pemisah rumus |
+| `npm test` | Semua uji |
+
+## Deploy (Vercel + Supabase)
+
+1. Push repo ke GitHub, lalu *Import Project* di Vercel.
+2. Tambahkan env `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+3. Tambahkan domain Vercel ke *Site URL* / *Redirect URLs* Supabase (`https://<domain>/auth/callback`)
+   dan ke *Authorized JavaScript origins* Google.
+4. Migrasi baru di masa depan: `npx supabase db push --remote`.

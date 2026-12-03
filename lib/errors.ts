@@ -1,0 +1,56 @@
+// Kode error dari RPC database (lihat supabase/migrations/*_rpc.sql) → pesan untuk peserta.
+const MESSAGES: Record<string, string> = {
+  NOT_AUTHENTICATED: "Silakan masuk terlebih dahulu.",
+  FORBIDDEN: "Anda tidak memiliki izin untuk tindakan ini.",
+  PACKAGE_NOT_FOUND: "Paket tryout tidak ditemukan.",
+  PREMIUM_REQUIRED: "Paket ini khusus Premium. Hubungi admin untuk aktivasi.",
+  PACKAGE_INCOMPLETE: "Paket ini belum siap dikerjakan (jumlah soal belum lengkap).",
+  ATTEMPT_NOT_FOUND: "Data ujian tidak ditemukan.",
+  ATTEMPT_IN_PROGRESS: "Ujian masih berlangsung. Selesaikan dulu untuk melihat hasil.",
+  ATTEMPT_CLOSED: "Ujian sudah selesai.",
+  TIME_UP: "Waktu ujian telah habis.",
+  INVALID_QUESTION: "Soal tidak valid untuk ujian ini.",
+  INVALID_OPTION: "Pilihan jawaban tidak valid.",
+  // Admin
+  INVALID_QUESTION_DATA: "Data soal tidak valid.",
+  INVALID_PACKAGE_DATA: "Data paket tidak valid.",
+  QUESTION_NOT_FOUND: "Soal tidak ditemukan.",
+  QUESTION_IN_USE: "Soal sudah pernah dikerjakan peserta.",
+  PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",
+  SLUG_TAKEN: "Slug sudah dipakai. Gunakan slug lain.",
+  USER_NOT_FOUND: "Pengguna tidak ditemukan.",
+};
+
+// Kode error bawaan Postgres yang mungkin muncul dari penulisan langsung ke tabel.
+const PG_MESSAGES: Record<string, string> = {
+  "23505": "Data yang sama sudah ada (nama atau slug harus unik).",
+  "23503": "Data ini masih dipakai oleh data lain sehingga tidak bisa dihapus.",
+  "23514": "Isian tidak memenuhi aturan format.",
+  "42501": "Anda tidak memiliki izin untuk tindakan ini.",
+};
+
+export function rpcErrorCode(error: { message?: string } | null | undefined): string | null {
+  if (!error?.message) return null;
+  const code = error.message.trim();
+  return code in MESSAGES ? code : null;
+}
+
+export function rpcErrorMessage(error: { message?: string } | null | undefined): string {
+  const code = rpcErrorCode(error);
+  return code ? MESSAGES[code] : "Terjadi kesalahan. Silakan coba lagi.";
+}
+
+export function messageForCode(code: string): string {
+  return MESSAGES[code] ?? "Terjadi kesalahan. Silakan coba lagi.";
+}
+
+/** Pesan lengkap untuk panel admin: pesan kode + rincian (DETAIL) dari database bila ada. */
+export function dbErrorMessage(
+  error: { message?: string; details?: string | null; code?: string } | null | undefined,
+): string {
+  if (!error) return "Terjadi kesalahan. Silakan coba lagi.";
+  const code = rpcErrorCode(error);
+  if (code) return error.details ? `${MESSAGES[code]} ${error.details}` : MESSAGES[code];
+  if (error.code && error.code in PG_MESSAGES) return PG_MESSAGES[error.code];
+  return "Terjadi kesalahan. Silakan coba lagi.";
+}

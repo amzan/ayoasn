@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import { ImportForm } from "@/components/admin/ImportForm";
+import { buttonClass, Card, PageHeader } from "@/components/admin/ui";
+import { listPackagesBrief } from "@/lib/admin/queries";
+import { requireAdmin } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Import Soal" };
+
+export default async function ImportPage() {
+  await requireAdmin();
+  const packages = await listPackagesBrief(await createClient());
+
+  return (
+    <>
+      <PageHeader title="Import Soal" description="Tambahkan banyak soal sekaligus dari Excel (.xlsx) atau CSV." />
+
+      <Card className="mb-6">
+        <h2 className="font-semibold">1. Unduh template</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Template berisi satu contoh soal untuk tiap subtes dan sheet <em>Petunjuk</em>. Untuk TWK/TIU isi kolom{" "}
+          <code className="rounded bg-slate-100 px-1">kunci</code> (A–E); untuk TKP isi{" "}
+          <code className="rounded bg-slate-100 px-1">bobot_a</code> … <code className="rounded bg-slate-100 px-1">bobot_e</code>{" "}
+          (1–5, minimal satu bernilai 5).
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href="/admin/import/template?format=xlsx" className={buttonClass.secondary} download>
+            Template Excel (.xlsx)
+          </a>
+          <a href="/admin/import/template?format=csv" className={buttonClass.secondary} download>
+            Template CSV
+          </a>
+        </div>
+      </Card>
+
+      <h2 className="mb-3 font-semibold">2. Unggah &amp; periksa</h2>
+      <ImportForm packages={packages} />
+    </>
+  );
+}

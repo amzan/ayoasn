@@ -1,0 +1,402 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createAnswerSync, type Answer, type SyncState } from "@/lib/exam/answer-sync";
+import type { ExamPayload, SaveAnswerResult } from "@/lib/exam/types";
+import { createClient } from "@/lib/supabase/client";
+
+/** Teks soal & opsi yang sudah dirender di server (rumus KaTeX tidak perlu dikirim ke browser). */
+export interface RenderedQuestion {
+  body: React.ReactNode;
+  options: React.ReactNode[];
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+function formatClock(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  return `${h > 0 ? `${h}:` : ""}${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+}
+
+export function ExamClient({ payload, rendered }: { payload: ExamPayload; rendered: RenderedQuestion[] }) {
+  const router = useRouter();
+  const { attempt, sections, questions } = payload;
+  const resultHref = `/hasil/${attempt.id}`;
+
+  const [current, setCurrent] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
+    Object.fromEntries(questions.map((q) => [q.id, { optionId: q.answer, doubtful: q.doubtful }])),
+  );
+  const [sync, setSync] = useState<SyncState>({ pending: 0, failed: false, closed: false });
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const finishing = useRef(false);
+
+  // Selisih jam server - jam perangkat; waktu tersisa selalu dihitung dari jam server.
+  const offset = useRef(0);
+  useEffect(() => {
+    offset.current = Date.parse(attempt.server_now!) - Date.now();
+  }, [attempt.server_now]);
+
+  const supabase = useMemo(() => createClient(), []);
+  // Dibuat di effect (bukan saat render) karena pengirimnya memakai ref jam server.
+  const syncer = useRef<ReturnType<typeof createAnswerSync> | null>(null);
+  useEffect(() => {
+    syncer.current = createAnswerSync(async (questionId, a) => {
+      const { data, error } = await supabase.rpc("save_answer", {
+        p_attempt_id: attempt.id,
+        p_question_id: questionId,
+        p_option_id: a.optionId,
+        p_is_doubtful: a.doubtful,
+      });
+      // P0001 = ditolak server (data tidak valid) -> jangan diulang; selain itu gangguan jaringan/sesi.
+      if (error) return error.code === "P0001" ? "ok" : "retry";
+      const res = data as SaveAnswerResult;
+      offset.current = Date.parse(res.server_now) - Date.now();
+      return res.ok ? "ok" : "closed";
+    }, setSync);
+  }, [supabase, attempt.id]);
+  const pending = () => syncer.current?.pending() ?? 0;
+
+  const finish = useCallback(
+    async (auto: boolean) => {
+      if (finishing.current) return;
+      finishing.current = true;
+      setSubmitting(true);
+      setSubmitError(null);
+      await syncer.current?.flush();
+      if (!auto && pending() > 0) {
+        finishing.current = false;
+        setSubmitting(false);
+        setSubmitError("Beberapa jawaban belum tersimpan. Periksa koneksi internet, lalu coba lagi.");
+        return;
+      }
+      const { error } = await supabase.rpc("submit_attempt", { p_attempt_id: attempt.id });
+      if (error && error.code !== "P0001") {
+        finishing.current = false;
+        setSubmitting(false);
+        setSubmitError("Gagal mengirim. Periksa koneksi internet, lalu coba lagi.");
+        return;
+      }
+      router.replace(resultHref);
+    },
+    [supabase, attempt.id, router, resultHref],
+  );
+
+  // Hitung mundur + kirim otomatis saat waktu habis.
+  useEffect(() => {
+    const deadline = Date.parse(attempt.deadline_at!);
+    const tick = () => {
+      const left = deadline - (Date.now() + offset.current);
+      setRemaining(left);
+      if (left <= 0) void finish(true);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [attempt.deadline_at, finish]);
+
+  // Server menutup ujian (waktu habis dihitung server) → ke halaman hasil.
+  useEffect(() => {
+    if (sync.closed) router.replace(resultHref);
+  }, [sync.closed, router, resultHref]);
+
+  // Coba kirim ulang jawaban yang tertunda.
+  useEffect(() => {
+    const retry = () => {
+      if (pending() > 0) void syncer.current?.flush();
+    };
+    const id = setInterval(retry, 5000);
+    window.addEventListener("online", retry);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("online", retry);
+    };
+  }, []);
+
+  // Peringatan bila menutup tab saat masih ada jawaban yang belum terkirim.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (pending() > 0) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  const q = questions[current];
+  const a = answers[q.id];
+
+  function update(questionId: string, next: Answer) {
+    setAnswers((prev) => ({ ...prev, [questionId]: next }));
+    void syncer.current?.set(questionId, next);
+  }
+
+  function go(index: number) {
+    setCurrent(Math.max(0, Math.min(questions.length - 1, index)));
+    setPanelOpen(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  const answered = questions.filter((x) => answers[x.id].optionId).length;
+  const doubtful = questions.filter((x) => answers[x.id].doubtful).length;
+  const low = remaining !== null && remaining < 5 * 60 * 1000;
+
+  const saveLabel = sync.failed
+    ? "Gagal menyimpan — mencoba lagi…"
+    : sync.pending > 0
+      ? "Menyimpan…"
+      : "Semua jawaban tersimpan";
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-slate-100">
+      <header className="sticky top-0 z-30 bg-brand-700 text-white shadow">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{attempt.package.title}</p>
+          <div
+            role="timer"
+            aria-label="Sisa waktu"
+            className={`rounded-lg px-3 py-1 font-mono text-lg font-bold tabular-nums ${
+              low ? "animate-pulse bg-red-500" : "bg-white/15"
+            }`}
+          >
+            {remaining === null ? "--:--" : formatClock(remaining)}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelOpen((v) => !v)}
+            aria-expanded={panelOpen}
+            aria-controls="panel-soal"
+            className="rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium lg:hidden"
+          >
+            Daftar soal
+          </button>
+        </div>
+      </header>
+
+      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-4 p-4 lg:grid-cols-[1fr_300px]">
+        <main className="min-w-0">
+          <article className="rounded-2xl bg-white p-4 shadow-sm sm:p-6" aria-labelledby="judul-soal">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h1 id="judul-soal" className="font-bold text-slate-900">
+                Soal No. {q.no} <span className="font-normal text-slate-500">· {q.subtest}</span>
+              </h1>
+              {a.doubtful && (
+                <span className="rounded-full bg-accent-400 px-2 py-0.5 text-xs font-semibold text-slate-900">Ragu-ragu</span>
+              )}
+            </div>
+
+            <div className="text-[15px] leading-relaxed text-slate-900">{rendered[current].body}</div>
+            {q.image_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={q.image_url} alt={`Gambar soal nomor ${q.no}`} className="mt-4 max-h-96 max-w-full rounded-lg border" />
+            )}
+
+            <fieldset className="mt-6">
+              <legend className="sr-only">Pilihan jawaban soal nomor {q.no}</legend>
+              <div className="space-y-2">
+                {q.options.map((o, i) => {
+                  const checked = a.optionId === o.id;
+                  return (
+                    <label
+                      key={o.id}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors ${
+                        checked ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:border-brand-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={`soal-${q.id}`}
+                        value={o.id}
+                        checked={checked}
+                        onChange={() => update(q.id, { ...a, optionId: o.id })}
+                        className="sr-only"
+                      />
+                      <span
+                        className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${
+                          checked ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-700"
+                        }`}
+                        aria-hidden
+                      >
+                        {o.label}
+                      </span>
+                      <span className="min-w-0 flex-1 pt-1 text-slate-800">
+                        {rendered[current].options[i]}
+                        {o.image_url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={o.image_url} alt={`Gambar opsi ${o.label}`} className="mt-2 max-h-40 rounded border" />
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            {a.optionId && (
+              <button
+                type="button"
+                onClick={() => update(q.id, { ...a, optionId: null })}
+                className="mt-3 text-sm text-slate-500 underline hover:text-slate-700"
+              >
+                Kosongkan jawaban
+              </button>
+            )}
+          </article>
+
+          <nav className="mt-4 grid grid-cols-3 gap-2" aria-label="Navigasi soal">
+            <button
+              type="button"
+              onClick={() => go(current - 1)}
+              disabled={current === 0}
+              className="rounded-xl bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-sm disabled:opacity-40"
+            >
+              ← Sebelumnya
+            </button>
+            <button
+              type="button"
+              onClick={() => update(q.id, { ...a, doubtful: !a.doubtful })}
+              aria-pressed={a.doubtful}
+              className={`rounded-xl px-3 py-3 text-sm font-semibold shadow-sm ${
+                a.doubtful ? "bg-accent-400 text-slate-900" : "bg-accent-100 text-slate-800"
+              }`}
+            >
+              Ragu-ragu
+            </button>
+            {current < questions.length - 1 ? (
+              <button
+                type="button"
+                onClick={() => go(current + 1)}
+                className="rounded-xl bg-brand-600 px-3 py-3 text-sm font-semibold text-white shadow-sm"
+              >
+                Selanjutnya →
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => dialogRef.current?.showModal()}
+                className="rounded-xl bg-emerald-600 px-3 py-3 text-sm font-semibold text-white shadow-sm"
+              >
+                Selesai
+              </button>
+            )}
+          </nav>
+        </main>
+
+        <aside
+          id="panel-soal"
+          className={`${panelOpen ? "fixed inset-x-0 top-14 bottom-0 z-20 overflow-y-auto" : "hidden"} bg-slate-100 p-4 lg:static lg:block lg:p-0`}
+        >
+          <div className="rounded-2xl bg-white p-4 shadow-sm">
+            <p
+              role="status"
+              className={`mb-3 text-xs font-medium ${sync.failed ? "text-red-600" : "text-slate-500"}`}
+            >
+              {saveLabel}
+            </p>
+            <ul className="mb-4 grid grid-cols-3 gap-1 text-[11px] text-slate-600">
+              <li className="flex items-center gap-1">
+                <span className="size-3 rounded bg-emerald-500" /> Dijawab
+              </li>
+              <li className="flex items-center gap-1">
+                <span className="size-3 rounded bg-accent-400" /> Ragu-ragu
+              </li>
+              <li className="flex items-center gap-1">
+                <span className="size-3 rounded border border-slate-300 bg-white" /> Kosong
+              </li>
+            </ul>
+            {sections.map((s) => (
+              <section key={s.subtest} className="mb-4" aria-label={`Soal ${s.subtest}`}>
+                <h2 className="mb-2 text-xs font-bold text-slate-500">
+                  {s.subtest} <span className="font-normal">({s.count} soal)</span>
+                </h2>
+                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-6">
+                  {questions.slice(s.start - 1, s.start - 1 + s.count).map((x) => {
+                    const st = answers[x.id];
+                    const idx = x.no - 1;
+                    const color = st.doubtful
+                      ? "bg-accent-400 text-slate-900 border-accent-400"
+                      : st.optionId
+                        ? "bg-emerald-500 text-white border-emerald-500"
+                        : "bg-white text-slate-700 border-slate-300";
+                    return (
+                      <button
+                        key={x.id}
+                        type="button"
+                        onClick={() => go(idx)}
+                        aria-current={idx === current ? "true" : undefined}
+                        aria-label={`Soal ${x.no}${st.optionId ? ", dijawab" : ", kosong"}${st.doubtful ? ", ragu-ragu" : ""}`}
+                        className={`h-9 rounded-md border text-xs font-semibold tabular-nums ${color} ${
+                          idx === current ? "ring-2 ring-brand-600 ring-offset-1" : ""
+                        }`}
+                      >
+                        {x.no}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.showModal()}
+              className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white"
+            >
+              Selesai ujian
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="judul-selesai"
+        className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl p-6 shadow-xl backdrop:bg-slate-900/50"
+      >
+        <h2 id="judul-selesai" className="text-lg font-bold">
+          Selesaikan ujian?
+        </h2>
+        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-emerald-50 p-2">
+            <dt className="text-xs text-slate-600">Dijawab</dt>
+            <dd className="text-xl font-bold tabular-nums">{answered}</dd>
+          </div>
+          <div className="rounded-lg bg-accent-50 p-2">
+            <dt className="text-xs text-slate-600">Ragu-ragu</dt>
+            <dd className="text-xl font-bold tabular-nums">{doubtful}</dd>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-2">
+            <dt className="text-xs text-slate-600">Kosong</dt>
+            <dd className="text-xl font-bold tabular-nums">{questions.length - answered}</dd>
+          </div>
+        </dl>
+        <p className="mt-4 text-sm text-slate-600">Setelah selesai, jawaban tidak bisa diubah lagi.</p>
+        {submitError && (
+          <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {submitError}
+          </p>
+        )}
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            disabled={submitting}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium"
+          >
+            Kembali
+          </button>
+          <button
+            type="button"
+            onClick={() => void finish(false)}
+            disabled={submitting}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {submitting ? "Mengirim…" : "Ya, selesai"}
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}

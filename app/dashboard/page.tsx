@@ -1,0 +1,200 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { requireUser } from "@/lib/auth";
+import { messageForCode } from "@/lib/errors";
+import { createClient } from "@/lib/supabase/server";
+import { startExam } from "../ujian/actions";
+
+export const metadata: Metadata = { title: "Dashboard" };
+
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  return (
+    <>
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <Suspense fallback={<div className="h-48 animate-pulse rounded-2xl bg-white" />}>
+          <DashboardContent searchParams={searchParams} />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+async function DashboardContent({ searchParams }: { searchParams: PageProps<"/dashboard">["searchParams"] }) {
+  const user = await requireUser("/dashboard");
+  const { error } = await searchParams;
+  const supabase = await createClient();
+  const [{ data: pkgs }, { data: open }, { data: done }] = await Promise.all([
+    supabase
+      .from("packages")
+      .select("id, title, is_premium, duration_minutes, package_sections(question_count)")
+      .eq("is_published", true)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("attempts")
+      .select("id, deadline_at, package:packages(title)")
+      .eq("status", "in_progress")
+      .eq("user_id", user.id),
+    supabase
+      .from("attempts")
+      .select("id, submitted_at, score_total, passed, package:packages(title)")
+      .neq("status", "in_progress")
+      .eq("user_id", user.id)
+      .order("submitted_at", { ascending: false }),
+  ]);
+  const packages = (pkgs ?? []) as {
+    id: string;
+    title: string;
+    is_premium: boolean;
+    duration_minutes: number;
+    package_sections: { question_count: number }[];
+  }[];
+  const running = (open ?? []) as unknown as { id: string; package: { title: string } }[];
+  const history = (done ?? []) as unknown as {
+    id: string;
+    submitted_at: string;
+    score_total: number;
+    passed: boolean;
+    package: { title: string };
+  }[];
+  const best = Math.max(0, ...history.map((h) => h.score_total));
+  const stats = [
+    { label: "Tryout selesai", value: history.length },
+    { label: "Skor tertinggi", value: history.length ? best : "–" },
+    {
+      label: "Rata-rata skor",
+      value: history.length ? Math.round(history.reduce((n, h) => n + h.score_total, 0) / history.length) : "–",
+    },
+    { label: "Lulus ambang batas", value: history.filter((h) => h.passed).length },
+  ];
+  const recent = history.slice(0, 10).reverse(); // grafik: 10 terakhir, lama → baru
+  const fmtDate = (iso: string) =>
+    new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(iso));
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-bold">Halo, {user.name}!</h1>
+        <p className="mt-1 text-sm text-slate-500">{user.email}</p>
+        <form action="/auth/signout" method="post" className="mt-4">
+          <button
+            type="submit"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Keluar
+          </button>
+        </form>
+      </div>
+
+      {typeof error === "string" && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {messageForCode(error)}
+        </p>
+      )}
+
+      {running.length > 0 && (
+        <section className="rounded-2xl border border-accent-300 bg-accent-50 p-4">
+          <h2 className="font-semibold">Ujian yang sedang berjalan</h2>
+          <ul className="mt-2 space-y-2">
+            {running.map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-3">
+                <span className="text-sm">{r.package.title}</span>
+                <Link href={`/ujian/${r.id}`} className="rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white">
+                  Lanjutkan
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs text-slate-500">{s.label}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">{s.value}</p>
+          </div>
+        ))}
+      </section>
+
+      {recent.length > 1 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 className="font-semibold">Perkembangan skor</h2>
+          <p className="text-xs text-slate-500">10 tryout terakhir · hijau = lulus ambang batas</p>
+          <ol className="mt-4 flex h-40 items-end gap-1" aria-label="Skor 10 tryout terakhir">
+            {recent.map((h) => (
+              <li
+                key={h.id}
+                className="flex h-full flex-1 flex-col justify-end"
+                title={`${fmtDate(h.submitted_at)}: ${h.score_total}`}
+              >
+                <span className="text-center text-[11px] text-slate-500 tabular-nums">{h.score_total}</span>
+                <div
+                  className={`rounded-t ${h.passed ? "bg-emerald-500" : "bg-brand-400"}`}
+                  style={{ height: `${(h.score_total / Math.max(1, best)) * 85}%` }}
+                />
+                <span className="sr-only">
+                  {fmtDate(h.submitted_at)}, {h.package.title}: skor {h.score_total}
+                  {h.passed ? ", lulus" : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-3 font-semibold">Paket tryout</h2>
+        {packages.length === 0 && <p className="text-sm text-slate-500">Belum ada paket yang terbit.</p>}
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {packages.map((p) => (
+            <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="font-semibold">{p.title}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {p.package_sections.reduce((n, s) => n + s.question_count, 0)} soal · {p.duration_minutes} menit ·{" "}
+                {p.is_premium ? "Premium" : "Gratis"}
+              </p>
+              <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-4">
+                <button type="submit" className="w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white">
+                  Mulai tryout
+                </button>
+              </form>
+              <Link href={`/peringkat/${p.id}`} className="mt-2 text-center text-xs font-medium text-brand-600 hover:underline">
+                Lihat peringkat
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-3 font-semibold">Riwayat tryout</h2>
+        {history.length === 0 ? (
+          <p className="text-sm text-slate-500">Belum ada tryout yang selesai.</p>
+        ) : (
+          <ul className="divide-y rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {history.map((h) => (
+              <li key={h.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{h.package.title}</p>
+                  <p className="text-xs text-slate-500">{fmtDate(h.submitted_at)}</p>
+                </div>
+                <span className="font-bold tabular-nums">{h.score_total}</span>
+                <span className={`text-xs font-semibold ${h.passed ? "text-emerald-700" : "text-red-600"}`}>
+                  {h.passed ? "Lulus" : "Belum lulus"}
+                </span>
+                <Link href={`/hasil/${h.id}`} className="text-brand-600 hover:underline">
+                  Hasil
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

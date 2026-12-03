@@ -9,4 +9,6 @@ deployment:
     - export APPPATH=/home/ayob9221/ayoasn
     - source /home/ayob9221/nodevenv/ayoasn/22/bin/activate
     - cd $APPPATH && npm ci && npm run build:cpanel
+    # Next menyalin .env.production ke .next/standalone; hanya pemilik akun yang boleh membaca.
+    - chmod 600 $APPPATH/.env.production $APPPATH/.next/standalone/.env.production
     - mkdir -p $APPPATH/tmp && touch $APPPATH/tmp/restart.txt

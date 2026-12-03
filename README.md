@@ -204,5 +204,7 @@ build (±1–2 GB). Build dilakukan di server karena `sharp` (pengolah gambar) b
    - Google Cloud → OAuth Client: *Authorized JavaScript origins* `https://ayoasn.com`.
    - Cloudflare Turnstile: tambahkan hostname `ayoasn.com`.
 
-**Pembaruan berikutnya:** unggah kode baru, jalankan langkah 4, lalu Restart. Bila ada migrasi baru,
+**Pembaruan berikutnya:** unggah kode baru, jalankan langkah 4, lalu Restart. Alternatifnya, pakai
+cPanel → **Git Version Control** dengan *Clone path* `/home/ayob9221/ayoasn`: setelah *Update from Remote*,
+klik *Deploy HEAD Commit* dan `.cpanel.yml` menjalankan langkah 4 serta restart otomatis. Bila ada migrasi baru,
 jalankan dulu `npx supabase db push --remote` dari komputer pengembang.

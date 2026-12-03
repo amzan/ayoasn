@@ -1,12 +1,12 @@
 ---
-# Deploy ke cPanel (Setup Node.js App, startup file: server.js).
-# Sesuaikan angka "20" di path nodevenv dengan versi Node yang dipilih di cPanel.
-# Butuh .env.production (NEXT_PUBLIC_*) di folder clone repo di server, karena dipakai saat build.
+# Deploy lewat cPanel Git Version Control, sesuai bagian "Deploy" di README.
+# Repo di-clone langsung ke ~/ayoasn (= Application root di Setup Node.js App,
+# startup file .next/standalone/server.js). Build berjalan di folder itu juga.
+# Sesuaikan angka "22" di path nodevenv dengan versi Node yang dipilih di cPanel.
+# ~/ayoasn/.env.production (NEXT_PUBLIC_*) harus sudah ada karena dipakai saat build.
 deployment:
   tasks:
     - export APPPATH=/home/ayob9221/ayoasn
-    - source /home/ayob9221/nodevenv/ayoasn/20/bin/activate
-    - npm ci
-    - npm run build:cpanel
-    - /bin/cp -R .next/standalone/. $APPPATH/
+    - source /home/ayob9221/nodevenv/ayoasn/22/bin/activate
+    - cd $APPPATH && npm ci && npm run build:cpanel
     - mkdir -p $APPPATH/tmp && touch $APPPATH/tmp/restart.txt

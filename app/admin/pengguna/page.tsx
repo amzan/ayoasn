@@ -60,7 +60,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
           const activeAccess = u.access.filter((a) => a.active).length;
           return (
             <li key={u.id}>
-              <Card className="!p-0">
+              <Card className="p-0!">
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
                     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
@@ -101,7 +101,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
                               </span>
                               <ActionButton
                                 action={revokeAccess.bind(null, u.id, a.package_id)}
-                                className="!text-red-600"
+                                className="text-red-600!"
                                 confirmMessage={`Cabut akses "${a.title}" dari ${u.full_name || u.email}?`}
                               >
                                 Cabut

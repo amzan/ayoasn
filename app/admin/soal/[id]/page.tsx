@@ -71,7 +71,7 @@ export default async function EditQuestionPage({ params, searchParams }: PagePro
         </div>
 
         <aside className="space-y-4">
-          <Card className="!p-4 text-sm">
+          <Card className="p-4! text-sm">
             <h2 className="mb-3 font-semibold">Info</h2>
             <dl className="space-y-2 text-slate-600">
               <div className="flex justify-between gap-2">
@@ -95,7 +95,7 @@ export default async function EditQuestionPage({ params, searchParams }: PagePro
             </dl>
           </Card>
 
-          <Card className="!p-4 text-sm">
+          <Card className="p-4! text-sm">
             <h2 className="mb-2 font-semibold">Dipakai di paket</h2>
             {packages.length === 0 ? (
               <p className="text-slate-500">Belum dipasang ke paket mana pun.</p>
@@ -113,7 +113,7 @@ export default async function EditQuestionPage({ params, searchParams }: PagePro
             )}
           </Card>
 
-          <Card className="space-y-2 !p-4">
+          <Card className="space-y-2 p-4!">
             <ActionButton
               action={setQuestionActive.bind(null, question.id, !question.is_active)}
               variant="secondary"

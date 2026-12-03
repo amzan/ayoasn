@@ -38,7 +38,7 @@ export default async function CategoriesPage() {
           {categories.map((c) => {
             const used = c.packages[0]?.count ?? 0;
             return (
-              <Card key={c.id} className="!p-0">
+              <Card key={c.id} className="p-0!">
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
                     <div className="min-w-0">

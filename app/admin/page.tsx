@@ -49,7 +49,7 @@ export default async function AdminStatsPage() {
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         {tiles.map((t) => (
-          <Card key={t.label} className="!p-4">
+          <Card key={t.label} className="p-4!">
             <p className="text-xs font-medium text-slate-500">{t.label}</p>
             <p className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">{t.value}</p>
             <p className="mt-0.5 text-xs text-slate-500">{t.sub}</p>
@@ -74,7 +74,7 @@ export default async function AdminStatsPage() {
             <p className="text-sm text-slate-500">Belum ada tryout yang selesai.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              <table className="w-full min-w-140 text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
                     <th className="py-2 pr-3 font-medium">Paket</th>

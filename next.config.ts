@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Server mandiri (.next/standalone/server.js) untuk hosting Node.js seperti cPanel.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

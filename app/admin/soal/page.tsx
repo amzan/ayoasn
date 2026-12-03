@@ -100,7 +100,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
         </div>
       )}
 
-      <Card className="mb-4 !p-4">
+      <Card className="mb-4 p-4!">
         <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.5fr_1fr_1.5fr_auto]">
           <input name="q" defaultValue={q} placeholder="Cari teks soal…" aria-label="Cari teks soal" className={inputClass} />
           <select name="subtest" defaultValue={subtest} aria-label="Subtes" className={inputClass}>

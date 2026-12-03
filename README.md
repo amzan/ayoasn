@@ -177,10 +177,32 @@ where user_id = (select id from auth.users where email = 'email-anda@gmail.com')
 | `npm run test:exam` | Uji antrean simpan jawaban & pemisah rumus |
 | `npm test` | Semua uji |
 
-## Deploy (Vercel + Supabase)
+## Deploy (cPanel, Setup Node.js App)
 
-1. Push repo ke GitHub, lalu *Import Project* di Vercel.
-2. Tambahkan env `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-3. Tambahkan domain Vercel ke *Site URL* / *Redirect URLs* Supabase (`https://<domain>/auth/callback`)
-   dan ke *Authorized JavaScript origins* Google.
-4. Migrasi baru di masa depan: `npx supabase db push --remote`.
+Syarat: menu **Setup Node.js App** dengan Node.js **20.9+**, akses **Terminal** cPanel, dan RAM cukup untuk
+build (±1–2 GB). Build dilakukan di server karena `sharp` (pengolah gambar) berbeda antara Windows dan Linux.
+
+1. **Buat aplikasi** di *Setup Node.js App*: versi Node 20/22, *Application mode* `Production`,
+   *Application root* `ayoasn`, *Application URL* `ayoasn.com`,
+   *Application startup file* `.next/standalone/server.js`. Klik **Create**.
+2. **Unggah kode** (zip tanpa `node_modules`, `.next`, `.env.local`) ke folder `~/ayoasn`, lalu ekstrak.
+3. **Buat `~/ayoasn/.env.production`**. Nilai `NEXT_PUBLIC_*` ditanam saat build dan semuanya aman untuk publik:
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key asli, atau kosongkan>
+   ```
+4. **Build** di Terminal (perintah `source` disalin dari bagian atas halaman aplikasi di *Setup Node.js App*):
+   ```bash
+   source ~/nodevenv/ayoasn/22/bin/activate && cd ~/ayoasn
+   npm ci && npm run build:cpanel
+   ```
+5. Klik **Restart** di *Setup Node.js App*, lalu buka https://ayoasn.com.
+6. Pasang SSL (cPanel → **SSL/TLS Status** → *Run AutoSSL*), lalu daftarkan domain:
+   - Supabase → Authentication → URL Configuration: *Site URL* `https://ayoasn.com`, *Redirect URLs*
+     `https://ayoasn.com/auth/callback`.
+   - Google Cloud → OAuth Client: *Authorized JavaScript origins* `https://ayoasn.com`.
+   - Cloudflare Turnstile: tambahkan hostname `ayoasn.com`.
+
+**Pembaruan berikutnya:** unggah kode baru, jalankan langkah 4, lalu Restart. Bila ada migrasi baru,
+jalankan dulu `npx supabase db push --remote` dari komputer pengembang.

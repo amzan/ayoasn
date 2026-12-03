@@ -236,7 +236,7 @@ export function PackageForm({
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-slate-500">Preset:</span>
               {presets.map((p) => (
-                <button key={p.id} type="button" onClick={() => applyPreset(p)} className={buttonClass.secondary + " !px-3 !py-1"}>
+                <button key={p.id} type="button" onClick={() => applyPreset(p)} className={buttonClass.secondary + " px-3! py-1!"}>
                   {p.name} ({p.twk}/{p.tiu}/{p.tkp})
                 </button>
               ))}
@@ -245,7 +245,7 @@ export function PackageForm({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
+          <table className="w-full min-w-140 text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500">
                 <th className="pb-2 font-medium">Subtes</th>
@@ -311,7 +311,7 @@ export function PackageForm({
                         onChange={(e) => patchSection(s, { passing_grade: e.target.value })}
                         aria-label={`Ambang batas ${s}`}
                         aria-invalid={over}
-                        className={`${inputClass} w-24 ${over ? "!border-red-400" : ""}`}
+                        className={`${inputClass} w-24 ${over ? "border-red-400!" : ""}`}
                       />
                     </td>
                   </tr>

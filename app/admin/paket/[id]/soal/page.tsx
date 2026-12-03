@@ -162,7 +162,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
             {sections.map((s) => {
               const rows = assigned.filter((a) => a.question.subtest === s.subtest);
               return (
-                <Card key={s.subtest} className="!p-0">
+                <Card key={s.subtest} className="p-0!">
                   <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                     <div className="flex items-center gap-2">
                       <SubtestBadge subtest={s.subtest} />
@@ -178,7 +178,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
                   {rows.length === 0 ? (
                     <p className="px-4 py-6 text-center text-sm text-slate-500">Belum ada soal.</p>
                   ) : (
-                    <ol className="max-h-[32rem] divide-y divide-slate-100 overflow-y-auto">
+                    <ol className="max-h-128 divide-y divide-slate-100 overflow-y-auto">
                       {rows.map((a, i) => (
                         <li key={a.question.id} className="flex items-start gap-2 px-4 py-2.5">
                           <span className="w-7 shrink-0 pt-0.5 text-right text-xs font-semibold text-slate-400 tabular-nums">
@@ -214,7 +214,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
                             <ActionButton
                               action={removePackageQuestion.bind(null, id, a.question.id)}
                               title="Lepas dari paket"
-                              className="!text-red-600"
+                              className="text-red-600!"
                             >
                               ✕
                             </ActionButton>
@@ -234,7 +234,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
           <h2 id="tambah-judul" className="mb-3 text-lg font-semibold">
             Tambah dari bank soal
           </h2>
-          <Card className="!p-4">
+          <Card className="p-4!">
             <form className="mb-4 grid gap-2 sm:grid-cols-[auto_1fr_1fr_auto]">
               <select name="subtest" defaultValue={subtest} aria-label="Subtes" className={inputClass}>
                 {SUBTESTS.map((s) => (

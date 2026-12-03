@@ -32,7 +32,7 @@ export default async function TopicsPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
           {SUBTESTS.map((s) => (
-            <Card key={s} className="!p-4">
+            <Card key={s} className="p-4!">
               <h2 className="mb-3 flex items-center gap-2 font-semibold">
                 <SubtestBadge subtest={s} />
                 <span className="text-sm text-slate-500">{topics.filter((t) => t.subtest === s).length} sub-materi</span>
@@ -58,7 +58,7 @@ export default async function TopicsPage() {
                           </ActionForm>
                           <ActionButton
                             action={deleteTopic.bind(null, t.id)}
-                            className="mt-1 !text-red-600"
+                            className="mt-1 text-red-600!"
                             confirmMessage={
                               used > 0
                                 ? `Hapus "${t.name}"? ${used} soal akan menjadi tanpa sub-materi.`

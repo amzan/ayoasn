@@ -26,7 +26,7 @@ export function DailyBarChart({
           {data.map((d) => (
             <div key={d.date} tabIndex={0} className="group relative flex h-full flex-1 items-end outline-none">
               <div
-                className="w-full rounded-t-[4px] transition-opacity group-hover:opacity-80"
+                className="w-full rounded-t-sm transition-opacity group-hover:opacity-80"
                 style={{ height: `${(d.value / max) * 100}%`, minHeight: d.value > 0 ? 2 : 0, background: BAR }}
               />
               <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white shadow group-hover:block group-focus:block">

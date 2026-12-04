@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 
 // Google → Supabase → di sini dengan ?code=..., ditukar menjadi sesi (cookie).
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
   const code = searchParams.get("code");
   const next = safeNextPath(searchParams.get("next"));
 
@@ -12,12 +12,14 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return NextResponse.redirect(new URL(next, origin));
+      return redirectTo(next);
     }
   }
 
-  const failUrl = new URL("/login", origin);
-  failUrl.searchParams.set("error", "auth");
-  failUrl.searchParams.set("next", next);
-  return NextResponse.redirect(failUrl);
+  return redirectTo(`/login?error=auth&next=${encodeURIComponent(next)}`);
+}
+
+// Location relatif: di balik proxy (Helipod) origin server adalah 0.0.0.0:3000, bukan domain publik.
+function redirectTo(path: string, status = 307) {
+  return new NextResponse(null, { status, headers: { Location: path } });
 }

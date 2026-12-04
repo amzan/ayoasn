@@ -90,7 +90,10 @@ export function EmailPasswordForm({ next, disabled = false }: { next: string; di
     "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-200 focus:outline-none";
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    // autocomplete dimatikan agar browser tidak mengisi email/password tersimpan secara otomatis
+    // (mis. akun admin di perangkat bersama). "new-password" dipakai karena Chrome mengabaikan "off"
+    // pada kolom password; data-1p-ignore/data-lpignore untuk 1Password dan LastPass.
+    <form onSubmit={onSubmit} autoComplete="off" className="space-y-3">
       {daftar && (
         <label className="block text-sm font-medium text-slate-700">
           Nama lengkap
@@ -99,7 +102,15 @@ export function EmailPasswordForm({ next, disabled = false }: { next: string; di
       )}
       <label className="block text-sm font-medium text-slate-700">
         Email
-        <input name="email" type="email" required autoComplete="email" className={input} />
+        <input
+          name="email"
+          type="email"
+          required
+          autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+          className={input}
+        />
       </label>
       {!lupa && (
       <label className="block text-sm font-medium text-slate-700">
@@ -116,7 +127,9 @@ export function EmailPasswordForm({ next, disabled = false }: { next: string; di
           type="password"
           required
           minLength={8}
-          autoComplete={daftar ? "new-password" : "current-password"}
+          autoComplete="new-password"
+          data-1p-ignore
+          data-lpignore="true"
           className={input}
         />
       </label>

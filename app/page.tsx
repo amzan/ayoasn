@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -45,29 +46,44 @@ export default function HomePage() {
     <>
       <SiteHeader />
       <main className="flex-1">
-        <section className="bg-brand-600 text-white">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:py-24">
-            <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
-              Simulasi CAT SKD
-            </p>
-            <h1 className="max-w-2xl text-3xl leading-tight font-extrabold sm:text-5xl">
-              Latihan SKD seperti hari ujian, kapan saja dari HP-mu.
-            </h1>
-            <p className="mt-4 max-w-xl text-brand-100">
-              110 soal TWK, TIU, dan TKP dalam 100 menit, dinilai otomatis dengan ambang batas resmi, lengkap
-              dengan pembahasan dan peringkat.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/dashboard"
-                className="rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300"
-              >
-                Mulai Tryout Gratis
-              </Link>
-              <a href="#paket" className="rounded-xl border border-white/40 px-5 py-3 font-semibold hover:bg-white/10">
-                Lihat paket
-              </a>
+        <section className="relative overflow-hidden bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -right-24 top-1/2 size-[36rem] -translate-y-1/2 rounded-full bg-brand-300/30 blur-3xl"
+          />
+          <div className="relative mx-auto grid max-w-6xl items-end gap-8 px-4 pt-16 sm:pt-24 lg:grid-cols-[1.15fr_1fr]">
+            <div className="pb-4 lg:pb-24">
+              <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
+                Simulasi CAT SKD
+              </p>
+              <h1 className="max-w-2xl text-3xl leading-tight font-extrabold sm:text-5xl">
+                Latihan SKD seperti hari ujian, kapan saja dari HP-mu.
+              </h1>
+              <p className="mt-4 max-w-xl text-brand-100">
+                110 soal TWK, TIU, dan TKP dalam 100 menit, dinilai otomatis dengan ambang batas resmi, lengkap
+                dengan pembahasan dan peringkat.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link
+                  href="/dashboard"
+                  className="rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300"
+                >
+                  Mulai Tryout Gratis
+                </Link>
+                <a href="#paket" className="rounded-xl border border-white/40 px-5 py-3 font-semibold hover:bg-white/10">
+                  Lihat paket
+                </a>
+              </div>
             </div>
+            <Image
+              src="/images/hero-asn.png"
+              alt="Dua ASN berseragam batik Korpri tersenyum"
+              width={399}
+              height={708}
+              preload
+              sizes="(min-width: 1024px) 400px, 70vw"
+              className="mx-auto h-auto w-64 drop-shadow-[0_20px_40px_rgba(10,23,54,0.45)] sm:w-80 lg:w-[400px]"
+            />
           </div>
         </section>
 

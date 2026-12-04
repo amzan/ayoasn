@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
-/* Palet diambil dari logo AyoASN: indigo #1E06AA & kuning #FFD900 */
+/* Biru diambil dari batik seragam ASN (navy gelap → biru terang); kuning dari logo #FFD900 */
 @theme {
-  --color-brand-50: #eeebfc;
-  --color-brand-100: #dcd6fa;
-  --color-brand-200: #b9adf5;
-  --color-brand-300: #8f7dee;
-  --color-brand-400: #5f45e2;
-  --color-brand-500: #3a1dcb;
-  --color-brand-600: #1e06aa;
-  --color-brand-700: #19058c;
-  --color-brand-800: #14046f;
-  --color-brand-900: #0f0354;
-  --color-brand-950: #090233;
+  --color-brand-50: #eef4fc;
+  --color-brand-100: #d9e6f8;
+  --color-brand-200: #b5cdf1;
+  --color-brand-300: #84aee6;
+  --color-brand-400: #4f86d6;
+  --color-brand-500: #2f66c0;
+  --color-brand-600: #1f4fa6;
+  --color-brand-700: #1a3f86;
+  --color-brand-800: #16326a;
+  --color-brand-900: #102451;
+  --color-brand-950: #0a1736;
 
   --color-accent-50: #fffbe0;
   --color-accent-100: #fff5b3;

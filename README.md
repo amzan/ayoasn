@@ -208,3 +208,20 @@ build (±1–2 GB). Build dilakukan di server karena `sharp` (pengolah gambar) b
 cPanel → **Git Version Control** dengan *Clone path* `/home/ayob9221/ayoasn`: setelah *Update from Remote*,
 klik *Deploy HEAD Commit* dan `.cpanel.yml` menjalankan langkah 4 serta restart otomatis. Bila ada migrasi baru,
 jalankan dulu `npx supabase db push --remote` dari komputer pengembang.
+
+## Deploy (Helipod)
+
+Helipod hanya menjalankan aplikasi; database, Auth, dan Storage tetap di Supabase. Build memakai `Dockerfile`.
+
+1. Containers → **Add Service** → **Git** → **Github** → pilih repo ini, *Deploy branch* `master`.
+   Helipod otomatis memakai `Dockerfile` di root.
+2. Tab **Variables** (dipakai saat build, semuanya aman untuk publik):
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
+   Build gagal dengan pesan "belum diisi" bila dua yang pertama kosong.
+3. Tab **Deployments** → **Deploy**. Setelah *Live*: **Make public accessible** (port **3000**) untuk domain
+   `*.helipod.app`, atau Settings → **Networking & Domains** → **Custom domain** untuk domain sendiri.
+4. Daftarkan domain seperti langkah 6 bagian cPanel (Supabase Site URL & Redirect URLs, Google Cloud
+   *Authorized JavaScript origins*, hostname Turnstile).
+
+Uji lokal (opsional): `docker build --secret id=build_env,src=.env.local -t ayoasn .` lalu
+`docker run -p 3000:3000 ayoasn`.

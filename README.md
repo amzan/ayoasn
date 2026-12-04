@@ -236,7 +236,9 @@ hanya lewat aktivasi admin.
 
 1. Daftar di [mayar.id](https://mayar.id) dan verifikasi akun tipe **Individual** (KTP, selfie dengan KTP, buku
    tabungan). Aktifkan metode **QRIS**.
-2. *Integration → API Keys*: buat kunci → `MAYAR_API_KEY`.
+2. *Integration → API Keys*: buat kunci tipe **Read & Write** → `MAYAR_API_KEY` (kunci *Read Only* tidak bisa
+   membuat pembayaran). Halaman bayar Mayar mengikuti pengaturan checkout akun: matikan metode lain bila ingin
+   QRIS saja.
 3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.
 4. Supabase *Project Settings → API Keys → Secret key* → `SUPABASE_SECRET_KEY`.
 5. Isi variabel di Helipod (Variables), jalankan migrasi `npx supabase db push`, lalu Deploy.

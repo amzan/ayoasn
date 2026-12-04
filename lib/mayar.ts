@@ -32,23 +32,25 @@ export async function createMayarPayment(order: {
     paymentMethod: "qris",
     redirectUrl: order.redirectUrl,
   };
-  try {
-    let res = await fetch(`${API}/payments/create`, {
+  const post = () =>
+    fetch(`${API}/payments/create`, {
       method: "POST", headers: mayarHeaders(), body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     });
-    if (res.status === 400 && (await res.clone().text()).includes("redirectUrl")) {
+  try {
+    let res = await post();
+    let text = await res.text();
+    if (text.includes("redirectUrl is not supported")) {
       // Dokumen Mayar: redirectUrl bisa ditolak untuk payment request; tetap lanjut tanpa itu.
       delete body.redirectUrl;
-      res = await fetch(`${API}/payments/create`, {
-        method: "POST", headers: mayarHeaders(), body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
-      });
+      res = await post();
+      text = await res.text();
     }
-    if (!res.ok) {
-      console.error("Mayar menolak payment request:", res.status, await res.text());
+    // Sebagian endpoint V2 membalas HTTP 200 dengan statusCode galat di body: andalkan data.id/link.
+    const data = (JSON.parse(text) as { data?: { id?: string; link?: string } }).data;
+    if (!res.ok || !data?.id || !data.link) {
+      console.error("Mayar menolak payment request:", res.status, text);
       return null;
     }
-    const data = ((await res.json()) as { data?: { id?: string; link?: string } }).data;
-    if (!data?.id || !data.link) return null;
     const { error } = await adminDb().from("orders").update({ mayar_id: data.id }).eq("id", order.id);
     if (error) {
       console.error("Gagal menyimpan id Mayar:", error.message);
@@ -62,7 +64,7 @@ export async function createMayarPayment(order: {
 }
 
 /**
- * Cek order pending (7 hari terakhir) ke API Mayar dan lunasi yang sudah dibayar.
+ * Cek order pending (7 hari terakhir, maks. 3 per peserta / 10 per webhook) ke API Mayar dan lunasi yang sudah dibayar.
  * Isi webhook Mayar tidak bertanda tangan, jadi status selalu diambil langsung dari Mayar.
  */
 export async function syncPendingOrders(userId?: string) {
@@ -76,7 +78,8 @@ export async function syncPendingOrders(userId?: string) {
     .not("mayar_id", "is", null)
     .gt("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
     .order("created_at", { ascending: false })
-    .limit(20);
+    // Kuota API Mayar 50 permintaan/menit per kunci: batasi jumlah cek per panggilan.
+    .limit(userId ? 3 : 10);
   if (userId) query = query.eq("user_id", userId);
   const { data: orders, error } = await query;
   if (error) return console.error("Gagal membaca order pending:", error.message);

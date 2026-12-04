@@ -10,7 +10,10 @@ export function SiteHeader() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
         <Logo className="h-7 w-auto sm:h-8" />
         <nav className="flex items-center gap-2 text-sm font-medium">
-          <Link href="/formasi" className="rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100">
+          <Link href="/kisi-kisi" className="rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:px-3">
+            Kisi-kisi
+          </Link>
+          <Link href="/formasi" className="rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:px-3">
             Formasi
           </Link>
           <Suspense fallback={<div className="h-9 w-20 animate-pulse rounded-lg bg-slate-100" />}>

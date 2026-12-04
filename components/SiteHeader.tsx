@@ -16,6 +16,13 @@ export function SiteHeader() {
           <Link href="/formasi" className="rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:px-3">
             Formasi
           </Link>
+          {/* disembunyikan di HP agar header muat; jadwal tetap bisa dibuka dari halaman Formasi */}
+          <Link
+            href="/formasi#jadwal"
+            className="hidden rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:inline-block sm:px-3"
+          >
+            Jadwal
+          </Link>
           <Suspense fallback={<div className="h-9 w-20 animate-pulse rounded-lg bg-slate-100" />}>
             <UserMenu />
           </Suspense>

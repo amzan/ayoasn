@@ -17,7 +17,42 @@ export type Formasi = {
   usiaMax: number | null;
   gajiMin: number | null;
   gajiMax: number | null;
+  logo: string;
 };
+
+// Peta logo dari sscasn.bkn.go.id (bundle logos.*.js), berkasnya disalin ke public/images/instansi.
+const LOGOS: [string, string][] = [
+  ["Badan Pengawasan Keuangan dan Pembangunan", "logo_badan_pengawasan_keuangan_dan_pembangunan_bpkp"],
+  ["Badan Pemeriksa Keuangan", "logo_badan_pemeriksa_keuangan_bpk"],
+  ["Badan Gizi Nasional", "logo_badan_gizi_nasional_bgn"],
+  ["Badan Intelijen Negara", "logo_badan_intelijen_negara_bin"],
+  ["Badan Pusat Statistik", "logo_badan_pusat_statistik_bps"],
+  ["Badan Siber dan Sandi Negara", "logo_badan_siber_dan_sandi_negara_bssn"],
+  ["Kejaksaan", "logo_kejaksaan_agung_kejagung"],
+  ["Kementerian Agama", "logo_kementerian_agama_kemenag"],
+  ["Kementerian Hak Asasi Manusia", "logo_kementerian_hak_asasi_manusia_kemenham"],
+  ["Kementerian Hukum", "logo_kementerian_hukum_kemenkum"],
+  ["Kementerian Imigrasi dan Pemasyarakatan", "logo_kementerian_imigrasi_dan_pemasyarakatan_kemenimipas"],
+  ["Kementerian Kehutanan", "logo_kementerian_kehutanan_kemenhut"],
+  ["Kementerian Kelautan dan Perikanan", "logo_kementerian_kelautan_dan_perikanan_kkp"],
+  ["Kementerian Kependudukan", "logo_kementerian_kependudukan_dan_pembangunan_keluarga_kemendukbangga"],
+  ["Kementerian Kesehatan", "logo_kementerian_kesehatan_kemenkes"],
+  ["Kementerian Keuangan", "logo_kementerian_keuangan_kemenkeu"],
+  ["Kementerian Koperasi", "logo_kementerian_koperasi_kemenkop"],
+  ["Kementerian Luar Negeri", "logo_kementerian_luar_negeri_kemlu"],
+  ["Kementerian Pemuda dan Olahraga", "logo_kementerian_pemuda_dan_olahraga_kemenpora"],
+  ["Kementerian Pendidikan Dasar dan Menengah", "logo_kementerian_pendidikan_dasar_dan_menengah_kemendikdasmen"],
+  ["Kementerian Pendidikan Tinggi", "logo_kementerian_pendidikan_tinggi_sains_dan_teknologi_kemdiktisaintek"],
+  ["Kementerian Pertanian", "logo_kementerian_pertanian_kementan"],
+  ["Kepolisian Negara", "logo_kepolisian_negara_republik_indonesia_polri"],
+  ["Mahkamah Agung", "logo_mahkamah_agung_ma"],
+];
+
+function logoOf(instansi: string) {
+  const i = instansi.toLowerCase();
+  const f = LOGOS.find(([m]) => i.includes(m.toLowerCase()))?.[1] ?? "pancasila";
+  return `/images/instansi/${f}.webp`;
+}
 
 type Row = {
   id: string;
@@ -69,6 +104,7 @@ async function load() {
       usiaMax: r.usia_max,
       gajiMin: r.penghasilan_min,
       gajiMax: r.penghasilan_max,
+      logo: logoOf(r.instansi),
     }))
     .sort((a, b) => b.jumlah - a.jumlah);
   return { data, fetchedAt: new Date() };

@@ -225,3 +225,21 @@ Helipod hanya menjalankan aplikasi; database, Auth, dan Storage tetap di Supabas
 
 Uji lokal (opsional): `docker build --secret id=build_env,src=.env.local -t ayoasn .` lalu
 `docker run -p 3000:3000 ayoasn`.
+
+## Pembayaran QRIS (Mayar)
+
+Paket premium dengan **Harga** terisi tampil dengan tombol *Beli (QRIS)* di dashboard. Alur: `create_order`
+(harga dari database) → payment request Mayar (QRIS) → peserta membayar → status dicek ke API Mayar (saat webhook
+`/api/mayar/webhook` masuk dan saat peserta membuka dashboard) → `fulfill_order` → akses paket aktif selamanya.
+Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung. Paket premium tanpa harga tetap
+hanya lewat aktivasi admin.
+
+1. Daftar di [mayar.id](https://mayar.id) dan verifikasi akun tipe **Individual** (KTP, selfie dengan KTP, buku
+   tabungan). Aktifkan metode **QRIS**.
+2. *Integration → API Keys*: buat kunci → `MAYAR_API_KEY`.
+3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.
+4. Supabase *Project Settings → API Keys → Secret key* → `SUPABASE_SECRET_KEY`.
+5. Isi variabel di Helipod (Variables), jalankan migrasi `npx supabase db push`, lalu Deploy.
+
+Uji dulu di sandbox: akun & kunci dari [web.mayar.io](https://web.mayar.io), `MAYAR_API_URL=https://api.mayar.io/hl/v2`.
+Untuk produksi kosongkan `MAYAR_API_URL` dan pakai kunci dari web.mayar.id.

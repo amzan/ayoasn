@@ -726,5 +726,37 @@ await test("bucket gambar dibatasi 2 MB & tipe gambar raster", async () => {
   assert.ok(!b.allowed_mime_types.includes("image/svg+xml"));
 });
 
+console.log("\nPembelian paket (orders)");
+const FOR_SALE = "20000000-0000-4000-8000-0000000000bb";
+await db.exec(`
+  insert into public.packages (id, category_id, slug, title, is_premium, is_published, price)
+  values ('${FOR_SALE}', '10000000-0000-4000-8000-000000000002', 'dijual', 'Paket Dijual', true, true, 25000);
+`);
+const fulfill = (orderId, amount) =>
+  as("service_role", null, (tx) => tx.query(`select public.fulfill_order($1, $2)`, [orderId, amount]));
+await test("create_order memakai harga paket; peserta tidak bisa menulis/melunasi sendiri", async () => {
+  const o = await rpc(U2, "create_order", { p_package_id: FOR_SALE });
+  assert.equal(o.amount, 25000);
+  await expectError(rpc(U2, "create_order", { p_package_id: DEMO }), /NOT_FOR_SALE/);
+  await expectError(rpc(U2, "fulfill_order", { p_order_id: o.id, p_amount: 25000 }), /permission denied/);
+  await expectError(
+    asUser(U2, (tx) => tx.query(`update public.orders set status = 'paid' where id = $1`, [o.id])),
+    /permission denied/,
+  );
+  const { rows } = await asUser(U1, (tx) => tx.query(`select id from public.orders`));
+  assert.equal(rows.length, 0, "order orang lain terlihat");
+});
+await test("fulfill_order: jumlah salah ditolak, lunas memberi akses, idempoten", async () => {
+  const o = await rpc(U2, "create_order", { p_package_id: FOR_SALE });
+  await expectError(fulfill(o.id, 1000), /AMOUNT_MISMATCH/);
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: FOR_SALE }), false);
+  await fulfill(o.id, 25000);
+  await fulfill(o.id, 25000);
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: FOR_SALE }), true);
+  const status = (await db.query(`select status from public.orders where id = $1`, [o.id])).rows[0].status;
+  assert.equal(status, "paid");
+  await expectError(rpc(U2, "create_order", { p_package_id: FOR_SALE }), /ALREADY_OWNED/);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

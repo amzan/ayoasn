@@ -5,8 +5,9 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
+import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
-import { startExam } from "../ujian/actions";
+import { buyPackage, startExam } from "../ujian/actions";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -26,12 +27,14 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
 
 async function DashboardContent({ searchParams }: { searchParams: PageProps<"/dashboard">["searchParams"] }) {
   const user = await requireUser("/dashboard");
-  const { error } = await searchParams;
+  const { error, bayar } = await searchParams;
+  // Cadangan bila webhook Mayar terlambat/gagal: cek order pending milik peserta ini.
+  await syncPendingOrders(user.id);
   const supabase = await createClient();
-  const [{ data: pkgs }, { data: open }, { data: done }] = await Promise.all([
+  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }] = await Promise.all([
     supabase
       .from("packages")
-      .select("id, title, is_premium, duration_minutes, package_sections(question_count)")
+      .select("id, title, is_premium, price, duration_minutes, package_sections(question_count)")
       .eq("is_published", true)
       .order("created_at", { ascending: false }),
     supabase
@@ -45,11 +48,20 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .neq("status", "in_progress")
       .eq("user_id", user.id)
       .order("submitted_at", { ascending: false }),
+    supabase
+      .from("package_access")
+      .select("package_id")
+      .eq("user_id", user.id)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
   ]);
+  const owned = new Set((access ?? []).map((a) => a.package_id as string));
+  const locked = (p: { id: string; is_premium: boolean }) => p.is_premium && user.role !== "admin" && !owned.has(p.id);
+  const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
   const packages = (pkgs ?? []) as {
     id: string;
     title: string;
     is_premium: boolean;
+    price: number | null;
     duration_minutes: number;
     package_sections: { question_count: number }[];
   }[];
@@ -89,6 +101,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           </button>
         </form>
       </div>
+
+      {bayar === "sukses" && (
+        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          Terima kasih! Bila paket belum terbuka, tunggu sebentar lalu muat ulang halaman ini.
+        </p>
+      )}
 
       {typeof error === "string" && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -156,13 +174,25 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
               <p className="font-semibold">{p.title}</p>
               <p className="mt-1 text-xs text-slate-500">
                 {p.package_sections.reduce((n, s) => n + s.question_count, 0)} soal · {p.duration_minutes} menit ·{" "}
-                {p.is_premium ? "Premium" : "Gratis"}
+                {p.is_premium ? (locked(p) && p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
               </p>
-              <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-4">
-                <button type="submit" className="w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white">
-                  Mulai tryout
-                </button>
-              </form>
+              {locked(p) ? (
+                p.price ? (
+                  <form action={buyPackage.bind(null, p.id)} className="mt-4">
+                    <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300">
+                      Beli {rupiah(p.price)} (QRIS)
+                    </button>
+                  </form>
+                ) : (
+                  <p className="mt-4 rounded-lg bg-slate-100 py-2 text-center text-sm text-slate-500">Hubungi admin untuk akses</p>
+                )
+              ) : (
+                <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-4">
+                  <button type="submit" className="w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white">
+                    Mulai tryout
+                  </button>
+                </form>
+              )}
               <Link href={`/peringkat/${p.id}`} className="mt-2 text-center text-xs font-medium text-brand-600 hover:underline">
                 Lihat peringkat
               </Link>

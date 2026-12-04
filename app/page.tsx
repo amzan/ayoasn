@@ -132,7 +132,7 @@ async function Packages() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("packages")
-    .select("id, title, description, is_premium, duration_minutes, package_sections(question_count)")
+    .select("id, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
     .eq("is_published", true)
     .order("created_at", { ascending: false });
   const packages = (data ?? []) as {
@@ -140,6 +140,7 @@ async function Packages() {
     title: string;
     description: string | null;
     is_premium: boolean;
+    price: number | null;
     duration_minutes: number;
     package_sections: { question_count: number }[];
   }[];
@@ -157,7 +158,7 @@ async function Packages() {
                 p.is_premium ? "bg-accent-100 text-brand-900" : "bg-emerald-100 text-emerald-800"
               }`}
             >
-              {p.is_premium ? "Premium" : "Gratis"}
+              {p.is_premium ? (p.price ? `Premium · Rp${p.price.toLocaleString("id-ID")}` : "Premium") : "Gratis"}
             </span>
           </div>
           {p.description && <p className="mt-2 flex-1 text-sm text-slate-600">{p.description}</p>}

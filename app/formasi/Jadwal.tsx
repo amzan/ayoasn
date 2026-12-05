@@ -42,10 +42,11 @@ export async function Jadwal() {
   const today = await hariIni();
   const status = (j: (typeof JADWAL)[number]) => (today > j.akhir ? "lewat" : today >= j.mulai ? "berjalan" : "nanti");
   const bar = { lewat: "bg-slate-300", berjalan: "bg-accent-400", nanti: "bg-brand-300" };
+  const garis = { lewat: "border-slate-300", berjalan: "border-accent-400", nanti: "border-brand-300" };
 
   return (
     <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-      <div className="grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 text-[11px] font-semibold text-slate-400 uppercase sm:grid-cols-[14rem_1fr]">
+      <div className="hidden grid-cols-[14rem_1fr] gap-x-4 text-[11px] font-semibold text-slate-400 uppercase sm:grid">
         <span />
         <div className="relative h-4">
           {BULAN.map((b) => (
@@ -55,17 +56,17 @@ export async function Jadwal() {
           ))}
         </div>
       </div>
-      <ol className="mt-2 space-y-1">
+      <ol className="space-y-2 sm:mt-2 sm:space-y-1">
         {JADWAL.map((j) => {
           const s = status(j);
           return (
             <li
               key={j.tahap}
-              className="grid grid-cols-[minmax(0,10rem)_1fr] items-center gap-x-4 py-1.5 sm:grid-cols-[14rem_1fr]"
+              className={`border-l-4 py-1 pl-3 sm:grid sm:grid-cols-[14rem_1fr] sm:items-center sm:gap-x-4 sm:border-l-0 sm:py-1.5 sm:pl-0 ${j.utama && s === "nanti" ? "border-brand-600" : garis[s]}`}
             >
               <div className="min-w-0">
                 <p
-                  className={`truncate text-sm ${j.utama ? "font-bold" : "font-medium"} ${s === "lewat" ? "text-slate-400" : "text-slate-800"}`}
+                  className={`text-sm sm:truncate ${j.utama ? "font-bold" : "font-medium"} ${s === "lewat" ? "text-slate-400" : "text-slate-800"}`}
                 >
                   {s === "berjalan" && (
                     <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-emerald-500" />
@@ -79,7 +80,7 @@ export async function Jadwal() {
                   </span>
                 </p>
               </div>
-              <div className="relative h-6 rounded-md bg-slate-50">
+              <div className="relative hidden h-6 rounded-md bg-slate-50 sm:block">
                 {BULAN.map((b) => (
                   <span
                     key={b}
@@ -114,7 +115,7 @@ export async function Jadwal() {
           <span className="mr-1 inline-block h-2 w-4 rounded bg-brand-300" /> berikutnya
         </span>
         <span>
-          <span className="mr-1 inline-block h-3 w-0.5 bg-emerald-500 align-middle" /> hari ini, {tgl(today, true)}
+          <span className="mr-1 hidden h-3 w-0.5 bg-emerald-500 align-middle sm:inline-block" /> hari ini, {tgl(today, true)}
         </span>
       </p>
     </div>

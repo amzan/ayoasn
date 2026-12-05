@@ -792,5 +792,16 @@ await test("admin_list_orders: semua transaksi + email pembeli, hanya admin", as
   await expectError(rpc(U2, "admin_list_orders"), /FORBIDDEN/);
 });
 
+console.log("\nAktivitas terbaru (beranda)");
+await test("public_recent_activity: anonim, tanpa identitas, tanpa admin", async () => {
+  const r = await asAnon((tx) => tx.query(`select public.public_recent_activity() as r`)).then((x) => x.rows[0].r);
+  assert.ok(Array.isArray(r.recent));
+  assert.ok(r.recent.length > 0, "percobaan peserta yang selesai harus muncul");
+  assert.deepEqual(Object.keys(r.recent[0]).sort(), ["at", "title"]);
+  const json = JSON.stringify(r);
+  assert.ok(![U1, U2, ADMIN, "budi", "citra"].some((s) => json.toLowerCase().includes(s.toLowerCase())));
+  assert.ok(r.week_users >= 1);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

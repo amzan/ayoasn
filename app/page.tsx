@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
+import { type Activity, ActivityToast } from "@/components/ActivityToast";
 import { Parallax } from "@/components/Parallax";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -134,23 +135,49 @@ export default function HomePage() {
           </Suspense>
         </section>
 
-        <section className="bg-white">
-          <div className="mx-auto max-w-3xl px-4 py-14">
+        <section className="bg-brand-50/60">
+          <div className="mx-auto max-w-6xl px-4 py-14">
             <h2 className="text-2xl font-bold">Pertanyaan umum</h2>
-            <div className="mt-6 divide-y rounded-2xl border border-slate-200">
-              {FAQ.map((f) => (
-                <details key={f.q} className="group p-4">
-                  <summary className="cursor-pointer font-semibold">{f.q}</summary>
-                  <p className="mt-2 text-sm text-slate-600">{f.a}</p>
-                </details>
+            <div className="mt-6 grid items-start gap-4 md:grid-cols-2">
+              {[FAQ.slice(0, Math.ceil(FAQ.length / 2)), FAQ.slice(Math.ceil(FAQ.length / 2))].map((col, i) => (
+                <div key={i} className="space-y-4">
+                  {col.map((f) => (
+                    <details
+                      key={f.q}
+                      className="group rounded-2xl border border-slate-200 bg-white transition-shadow open:border-brand-200 open:shadow-md open:shadow-brand-100"
+                    >
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-5 font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+                        {f.q}
+                        <span
+                          aria-hidden
+                          className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-lg leading-none text-brand-600 transition group-open:rotate-45 group-open:bg-brand-600 group-open:text-white"
+                        >
+                          +
+                        </span>
+                      </summary>
+                      <p className="-mt-1 px-5 pb-5 text-sm leading-relaxed text-slate-600">{f.a}</p>
+                    </details>
+                  ))}
+                </div>
               ))}
             </div>
           </div>
         </section>
       </main>
       <SiteFooter />
+      <Suspense>
+        <RecentActivity />
+      </Suspense>
     </>
   );
+}
+
+/** Notifikasi aktivitas tryout sungguhan (anonim); tidak tampil bila belum ada data. */
+async function RecentActivity() {
+  const { data } = await (await createClient()).rpc("public_recent_activity");
+  const activity = data as Activity | null;
+  if (!activity || (activity.recent.length === 0 && activity.week_users < 5)) return null;
+  return <ActivityToast activity={activity} />;
 }
 
 function Check({ children }: { children: React.ReactNode }) {

@@ -16,7 +16,13 @@ export function SiteHeader() {
           <Link href="/formasi" className="rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:px-3">
             Formasi
           </Link>
-          {/* disembunyikan di HP agar header muat; jadwal tetap bisa dibuka dari halaman Formasi */}
+          {/* disembunyikan di HP agar header muat; tetap bisa dibuka dari tautan footer */}
+          <Link
+            href="/artikel"
+            className="hidden rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:inline-block sm:px-3"
+          >
+            Artikel
+          </Link>
           <Link
             href="/formasi#jadwal"
             className="hidden rounded-lg px-2 py-2 text-slate-600 hover:bg-slate-100 sm:inline-block sm:px-3"

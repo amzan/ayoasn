@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Logo } from "@/components/Logo";
 
 export function SiteFooter() {
@@ -12,6 +13,20 @@ export function SiteFooter() {
           </a>
           .
         </p>
+        <nav aria-label="Tautan footer" className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link href="/kisi-kisi" className="hover:text-white">
+            Kisi-kisi SKD
+          </Link>
+          <Link href="/formasi" className="hover:text-white">
+            Formasi & Jadwal CPNS
+          </Link>
+          <Link href="/artikel" className="hover:text-white">
+            Artikel & Tips
+          </Link>
+          <Link href="/#paket" className="hover:text-white">
+            Paket Tryout
+          </Link>
+        </nav>
         <p className="text-xs text-brand-300">© AyoASN</p>
       </div>
     </footer>

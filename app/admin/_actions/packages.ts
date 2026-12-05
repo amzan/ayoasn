@@ -1,6 +1,7 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidateTag } from "next/cache";
+import { PACKAGES_TAG } from "@/lib/public-packages";
 import { z } from "zod";
 import { packageSchema } from "@/lib/admin/package-input";
 import { issueMessages } from "@/lib/admin/question-input";
@@ -19,6 +20,7 @@ export async function savePackage(id: string | null, input: unknown): Promise<Ac
 
   const { data, error } = await admin.supabase.rpc("admin_save_package", { p_id: id, p_data: parsed.data });
   if (error) return fail(error);
+  revalidateTag(PACKAGES_TAG, "max"); // halaman publik /tryout/[slug] & sitemap
 
   if (!id) return { ok: true, redirectTo: `/admin/paket/${data as string}/soal?created=1` };
   refresh();
@@ -30,6 +32,7 @@ export async function deletePackage(id: string): Promise<ActionResult> {
   if (!admin) return forbidden();
   const { error } = await admin.supabase.rpc("admin_delete_package", { p_id: id });
   if (error) return fail(error);
+  revalidateTag(PACKAGES_TAG, "max");
   return { ok: true, redirectTo: "/admin/paket?deleted=1" };
 }
 
@@ -55,6 +58,7 @@ export async function setPackagePublished(id: string, publish: boolean): Promise
     const { error } = await admin.supabase.from("packages").update({ is_published: true }).eq("id", id);
     if (error) return fail(error);
   }
+  revalidateTag(PACKAGES_TAG, "max");
   refresh();
   return { ok: true };
 }

@@ -268,11 +268,12 @@ async function Packages() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("packages")
-    .select("id, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
+    .select("id, slug, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
     .eq("is_published", true)
     .order("created_at", { ascending: false });
   const packages = (data ?? []) as {
     id: string;
+    slug: string;
     title: string;
     description: string | null;
     is_premium: boolean;
@@ -288,7 +289,11 @@ async function Packages() {
       {packages.map((p) => (
         <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="font-semibold">{p.title}</h3>
+            <h3 className="font-semibold">
+              <Link href={`/tryout/${p.slug}`} className="hover:text-brand-600 hover:underline">
+                {p.title}
+              </Link>
+            </h3>
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
                 p.is_premium ? "bg-accent-100 text-brand-900" : "bg-emerald-100 text-emerald-800"
@@ -309,7 +314,7 @@ async function Packages() {
                 </button>
               </form>
             ) : (
-              <Link href="/dashboard" className="flex-1 rounded-lg bg-brand-600 py-2 text-center font-semibold text-white">
+              <Link href={`/tryout/${p.slug}`} className="flex-1 rounded-lg bg-brand-600 py-2 text-center font-semibold text-white">
                 Kerjakan
               </Link>
             )}

@@ -36,7 +36,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle] = await Promise.all([
     supabase
       .from("packages")
-      .select("id, title, is_premium, price, duration_minutes, package_sections(question_count)")
+      .select("id, slug, title, is_premium, price, duration_minutes, package_sections(question_count)")
       .eq("is_published", true)
       .order("created_at", { ascending: false }),
     supabase
@@ -76,6 +76,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const ownsBundle = bundle !== null && orders.some((o) => o.bundle && o.status === "paid");
   const packages = (pkgs ?? []) as {
     id: string;
+    slug: string;
     title: string;
     is_premium: boolean;
     price: number | null;
@@ -205,7 +206,9 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {packages.map((p) => (
             <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <p className="font-semibold">{p.title}</p>
+              <Link href={`/tryout/${p.slug}`} className="font-semibold hover:text-brand-600 hover:underline">
+                {p.title}
+              </Link>
               <p className="mt-1 text-xs text-slate-500">
                 {p.package_sections.reduce((n, s) => n + s.question_count, 0)} soal · {p.duration_minutes} menit ·{" "}
                 {p.is_premium ? (locked(p) && p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}

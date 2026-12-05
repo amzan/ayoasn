@@ -57,7 +57,7 @@ async function Article({ params }: { params: PageProps<"/artikel/[slug]">["param
           "@type": "Article",
           headline: a.title,
           description: articleDescription(a),
-          image: a.cover_url || `${SITE_URL}/opengraph-image.jpg`,
+          image: a.cover_url ? new URL(a.cover_url, SITE_URL).href : `${SITE_URL}/opengraph-image.jpg`,
           datePublished: a.published_at,
           dateModified: a.updated_at,
           inLanguage: "id-ID",

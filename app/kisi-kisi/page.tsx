@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { breadcrumb, JsonLd } from "@/components/JsonLd";
+import { SITE_URL } from "@/lib/env";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Kisi-kisi SKD CPNS 2026",
-  description: "Kisi-kisi materi TWK, TIU, dan TKP SKD CPNS 2026 beserta ambang batas dan sistem penilaiannya.",
-};
+export const metadata: Metadata = pageMeta(
+  "/kisi-kisi",
+  "Kisi-kisi SKD CPNS 2026",
+  "Kisi-kisi materi TWK, TIU, dan TKP SKD CPNS 2026 beserta ambang batas dan sistem penilaiannya.",
+);
 
 const SUBTES = [
   {
@@ -113,6 +117,12 @@ export default function KisiKisiPage() {
   return (
     <>
       <SiteHeader />
+      <JsonLd
+        data={breadcrumb([
+          { name: "Beranda", url: `${SITE_URL}/` },
+          { name: "Kisi-kisi SKD", url: `${SITE_URL}/kisi-kisi` },
+        ])}
+      />
       <main className="flex-1">
         <section className="bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:py-20">

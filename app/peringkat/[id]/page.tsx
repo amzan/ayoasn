@@ -7,7 +7,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import type { Leaderboard, LeaderboardEntry } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Peringkat" };
+export const metadata: Metadata = { title: "Peringkat", robots: { index: false, follow: true } };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

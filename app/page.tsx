@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { type Activity, ActivityToast } from "@/components/ActivityToast";
+import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
+import { SITE_URL } from "@/lib/env";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BUNDLE_FALLBACK_PRICE, getBundle, rupiah } from "@/lib/payments";
@@ -45,10 +48,37 @@ const FAQ = [
   },
 ];
 
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#org`,
+      name: "AyoASN",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/brand/logo.png`,
+    },
+    {
+      "@type": "WebSite",
+      name: "AyoASN",
+      url: `${SITE_URL}/`,
+      inLanguage: "id-ID",
+      publisher: { "@id": `${SITE_URL}/#org` },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
+  ],
+};
+
 export default function HomePage() {
   return (
     <>
       <SiteHeader />
+      <JsonLd data={STRUCTURED_DATA} />
       <main className="flex-1">
         <section className="relative overflow-hidden bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
           <div

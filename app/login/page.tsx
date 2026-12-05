@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { getSessionUser, safeNextPath } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 
-export const metadata: Metadata = { title: "Masuk" };
+export const metadata: Metadata = { title: "Masuk", robots: { index: false, follow: true } };
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (

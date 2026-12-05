@@ -4,13 +4,17 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { breadcrumb, JsonLd } from "@/components/JsonLd";
+import { SITE_URL } from "@/lib/env";
+import { pageMeta } from "@/lib/seo";
 import { getFormasi, type Formasi } from "@/lib/formasi";
 import { hariIni, Jadwal, JADWAL, sisaHari } from "./Jadwal";
 
-export const metadata: Metadata = {
-  title: "Formasi & Jadwal CPNS 2026",
-  description: "Daftar formasi CPNS 2026 dari portal resmi SSCASN BKN dan jadwal lengkap seleksinya.",
-};
+export const metadata: Metadata = pageMeta(
+  "/formasi",
+  "Formasi & Jadwal CPNS 2026",
+  "Daftar formasi CPNS 2026 dari portal resmi SSCASN BKN dan jadwal lengkap seleksinya.",
+);
 
 const STEP = 30;
 const MAX = 990;
@@ -30,6 +34,12 @@ export default function FormasiPage({ searchParams }: PageProps<"/formasi">) {
   return (
     <>
       <SiteHeader />
+      <JsonLd
+        data={breadcrumb([
+          { name: "Beranda", url: `${SITE_URL}/` },
+          { name: "Formasi & Jadwal CPNS", url: `${SITE_URL}/formasi` },
+        ])}
+      />
       <main className="flex-1">
         <section className="bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
           <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-6 px-4 py-10 sm:py-14">

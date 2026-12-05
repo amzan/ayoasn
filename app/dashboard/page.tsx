@@ -11,7 +11,7 @@ import { getBundle, rupiah } from "@/lib/payments";
 import { buyBundle, buyPackage } from "../bayar/actions";
 import { startExam } from "../ujian/actions";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: true } };
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (

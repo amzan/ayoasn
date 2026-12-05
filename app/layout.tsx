@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { SITE_URL } from "@/lib/env";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -9,17 +10,18 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "AyoASN — Tryout CAT SKD CPNS & Sekolah Kedinasan",
+    default: "Tryout SKD CPNS 2026 Gratis, Simulasi CAT BKN | AyoASN",
     template: "%s | AyoASN",
   },
   description:
-    "Latihan tryout simulasi CAT SKD (TWK, TIU, TKP) untuk CPNS dan Sekolah Kedinasan, lengkap dengan pembahasan dan peringkat.",
+    "Tryout SKD CPNS 2026 & Sekolah Kedinasan gratis dengan simulasi CAT seperti BKN: soal TWK, TIU, TKP, nilai otomatis, pembahasan, dan peringkat.",
   // URL absolut untuk gambar preview link (app/opengraph-image.jpg, dibuat oleh scripts/og-image.mjs).
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://ayoasn.com"),
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     type: "website",
     siteName: "AyoASN",
     locale: "id_ID",
+    url: "/",
     title: "AyoASN — Latihan SKD seperti hari ujian",
     description: "Tryout CAT SKD CPNS & Sekolah Kedinasan: TWK, TIU, TKP dengan pembahasan dan peringkat.",
   },

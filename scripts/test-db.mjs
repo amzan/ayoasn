@@ -758,5 +758,39 @@ await test("fulfill_order: jumlah salah ditolak, lunas memberi akses, idempoten"
   await expectError(rpc(U2, "create_order", { p_package_id: FOR_SALE }), /ALREADY_OWNED/);
 });
 
+console.log("\nPaket bundel");
+const BUNDLE = "30000000-0000-4000-8000-000000000001";
+const LATER = "20000000-0000-4000-8000-0000000000cc";
+await db.exec(`
+  insert into public.packages (id, category_id, slug, title, is_premium, is_published)
+  values ('${LATER}', '10000000-0000-4000-8000-000000000002', 'tambahan', 'Paket Tambahan', true, true);
+`);
+await test("admin_save_bundle: hanya admin, harga & isi tersimpan", async () => {
+  await expectError(rpc(U1, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 1, p_package_ids: [] }), /FORBIDDEN/);
+  await rpc(ADMIN, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 49000, p_package_ids: [PREMIUM] });
+  const { rows } = await asAnon((tx) => tx.query(`select package_id from public.bundle_packages`));
+  assert.deepEqual(rows.map((r) => r.package_id), [PREMIUM]);
+});
+await test("beli bundel: order pending dipakai ulang, lunas membuka isi bundel + tryout yang ditambah belakangan", async () => {
+  const o = await rpc(U2, "create_order", { p_bundle_id: BUNDLE });
+  assert.equal(o.amount, 49000);
+  assert.equal((await rpc(U2, "create_order", { p_bundle_id: BUNDLE })).id, o.id, "order pending tidak dipakai ulang");
+  await expectError(rpc(U2, "create_order", { p_package_id: FOR_SALE, p_bundle_id: BUNDLE }), /NOT_FOR_SALE/);
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: PREMIUM }), false);
+  await fulfill(o.id, 49000);
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: PREMIUM }), true);
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: LATER }), false);
+  await rpc(ADMIN, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 49000, p_package_ids: [PREMIUM, LATER] });
+  assert.equal(await rpc(U2, "can_access_package", { p_package_id: LATER }), true, "tryout baru di bundel");
+  assert.equal(await rpc(U1, "can_access_package", { p_package_id: LATER }), false, "bukan pemilik bundel");
+  await expectError(rpc(U2, "create_order", { p_bundle_id: BUNDLE }), /ALREADY_OWNED/);
+});
+await test("admin_list_orders: semua transaksi + email pembeli, hanya admin", async () => {
+  const r = await rpc(ADMIN, "admin_list_orders", { p_search: "citra" });
+  assert.ok(r.orders.some((o) => o.is_bundle && o.status === "paid" && o.email === "citra@example.test"));
+  assert.ok(r.paid_total >= 49000 + 25000);
+  await expectError(rpc(U2, "admin_list_orders"), /FORBIDDEN/);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

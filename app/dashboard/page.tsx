@@ -7,7 +7,9 @@ import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
-import { buyPackage, startExam } from "../ujian/actions";
+import { getBundle, rupiah } from "@/lib/payments";
+import { buyBundle, buyPackage } from "../bayar/actions";
+import { startExam } from "../ujian/actions";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -31,7 +33,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   // Cadangan bila webhook Mayar terlambat/gagal: cek order pending milik peserta ini.
   await syncPendingOrders(user.id);
   const supabase = await createClient();
-  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }] = await Promise.all([
+  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle] = await Promise.all([
     supabase
       .from("packages")
       .select("id, title, is_premium, price, duration_minutes, package_sections(question_count)")
@@ -53,10 +55,25 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .select("package_id")
       .eq("user_id", user.id)
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
+    supabase
+      .from("orders")
+      .select("id, amount, status, created_at, package:packages(title), bundle:bundles(title)")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    getBundle(supabase),
   ]);
   const owned = new Set((access ?? []).map((a) => a.package_id as string));
   const locked = (p: { id: string; is_premium: boolean }) => p.is_premium && user.role !== "admin" && !owned.has(p.id);
-  const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
+  const orders = (orderData ?? []) as unknown as {
+    id: string;
+    amount: number;
+    status: "pending" | "paid";
+    created_at: string;
+    package: { title: string } | null;
+    bundle: { title: string } | null;
+  }[];
+  const ownsBundle = bundle !== null && orders.some((o) => o.bundle && o.status === "paid");
   const packages = (pkgs ?? []) as {
     id: string;
     title: string;
@@ -167,6 +184,23 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
 
       <section>
         <h2 className="mb-3 font-semibold">Paket tryout</h2>
+        {bundle && !ownsBundle && user.role !== "admin" && (
+          <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-brand-700 p-4 text-white sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <p className="font-bold">
+                {bundle.title} {rupiah(bundle.price)}
+              </p>
+              <p className="text-sm text-brand-100">
+                Akses {bundle.packageIds.size} paket soal premium seumur hidup, lengkap dengan peringkat.
+              </p>
+            </div>
+            <form action={buyBundle}>
+              <button type="submit" className="w-full rounded-lg bg-accent-400 px-4 py-2 text-sm font-bold text-brand-900 hover:bg-accent-300">
+                Pilih paket
+              </button>
+            </form>
+          </div>
+        )}
         {packages.length === 0 && <p className="text-sm text-slate-500">Belum ada paket yang terbit.</p>}
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {packages.map((p) => (
@@ -177,15 +211,30 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
                 {p.is_premium ? (locked(p) && p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
               </p>
               {locked(p) ? (
-                p.price ? (
-                  <form action={buyPackage.bind(null, p.id)} className="mt-4">
-                    <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300">
-                      Beli {rupiah(p.price)} (QRIS)
-                    </button>
-                  </form>
-                ) : (
-                  <p className="mt-4 rounded-lg bg-slate-100 py-2 text-center text-sm text-slate-500">Hubungi admin untuk akses</p>
-                )
+                <div className="mt-4 space-y-2">
+                  {p.price ? (
+                    <form action={buyPackage.bind(null, p.id)}>
+                      <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300">
+                        Beli {rupiah(p.price)} (QRIS)
+                      </button>
+                    </form>
+                  ) : null}
+                  {bundle?.packageIds.has(p.id) ? (
+                    <form action={buyBundle}>
+                      <button
+                        type="submit"
+                        className={`w-full rounded-lg py-2 text-sm font-semibold ${
+                          p.price ? "border border-brand-600 text-brand-700 hover:bg-brand-50" : "bg-accent-400 text-brand-900 hover:bg-accent-300"
+                        }`}
+                      >
+                        {p.price ? "Atau" : "Buka dengan"} {bundle.title} {rupiah(bundle.price)}
+                      </button>
+                    </form>
+                  ) : null}
+                  {!p.price && !bundle?.packageIds.has(p.id) && (
+                    <p className="rounded-lg bg-slate-100 py-2 text-center text-sm text-slate-500">Hubungi admin untuk akses</p>
+                  )}
+                </div>
               ) : (
                 <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-4">
                   <button type="submit" className="w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white">
@@ -225,6 +274,32 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           </ul>
         )}
       </section>
+
+      {orders.length > 0 && (
+        <section>
+          <h2 className="mb-3 font-semibold">Riwayat transaksi</h2>
+          <ul className="divide-y rounded-2xl border border-slate-200 bg-white shadow-sm">
+            {orders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{o.bundle?.title ?? o.package?.title ?? "Paket tryout"}</p>
+                  <p className="text-xs text-slate-500">
+                    {fmtDate(o.created_at)} · No. {o.id.slice(0, 8).toUpperCase()}
+                  </p>
+                </div>
+                <span className="font-semibold tabular-nums">{rupiah(o.amount)}</span>
+                {o.status === "paid" ? (
+                  <span className="text-xs font-semibold text-emerald-700">Lunas</span>
+                ) : (
+                  <Link href={`/bayar/${o.id}`} className="text-xs font-semibold text-brand-600 hover:underline">
+                    Menunggu · Bayar
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

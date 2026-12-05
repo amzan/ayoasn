@@ -1,9 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Parallax } from "@/components/Parallax";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { BUNDLE_FALLBACK_PRICE, getBundle, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
+import { buyBundle, buyPackage } from "./bayar/actions";
 
 const FEATURES = [
   { title: "Seperti CAT sungguhan", body: "Timer dari server, panel nomor soal, tanda ragu-ragu, dan simpan otomatis setiap jawaban." },
@@ -75,15 +78,17 @@ export default function HomePage() {
                 </a>
               </div>
             </div>
-            <Image
-              src="/images/hero-asn.png"
-              alt="Dua ASN berseragam batik Korpri tersenyum"
-              width={399}
-              height={708}
-              preload
-              sizes="(min-width: 1024px) 400px, 70vw"
-              className="mx-auto h-auto w-64 drop-shadow-[0_20px_40px_rgba(10,23,54,0.45)] sm:w-80 lg:w-[400px]"
-            />
+            <Parallax speed={0.2} className="mx-auto w-80 sm:w-[26rem] lg:w-full lg:max-w-[520px]">
+              <Image
+                src="/images/hero-asn-duo.png"
+                alt="Dua ASN berseragam batik Korpri tersenyum"
+                width={1030}
+                height={1077}
+                preload
+                sizes="(min-width: 1024px) 520px, (min-width: 640px) 416px, 320px"
+                className="h-auto w-full drop-shadow-[0_20px_40px_rgba(10,23,54,0.45)]"
+              />
+            </Parallax>
           </div>
         </section>
 
@@ -119,7 +124,11 @@ export default function HomePage() {
         </section>
 
         <section id="paket" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-14">
-          <h2 className="text-2xl font-bold">Paket tryout</h2>
+          <h2 className="text-2xl font-bold">Pilih paket</h2>
+          <Suspense fallback={<div className="mt-6 h-72 animate-pulse rounded-2xl bg-white" />}>
+            <Plans />
+          </Suspense>
+          <h3 className="mt-12 text-lg font-bold">Daftar tryout</h3>
           <Suspense fallback={<div className="mt-6 h-32 animate-pulse rounded-2xl bg-white" />}>
             <Packages />
           </Suspense>
@@ -141,6 +150,60 @@ export default function HomePage() {
       </main>
       <SiteFooter />
     </>
+  );
+}
+
+function Check({ children }: { children: React.ReactNode }) {
+  return (
+    <li className="flex gap-2">
+      <span aria-hidden className="font-bold text-emerald-500">✓</span>
+      {children}
+    </li>
+  );
+}
+
+async function Plans() {
+  const bundle = await getBundle(await createClient());
+  const price = bundle?.price ?? BUNDLE_FALLBACK_PRICE;
+  return (
+    <div className="mt-6 grid gap-4 md:grid-cols-2">
+      <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h3 className="font-semibold">Paket TryOut Gratis</h3>
+        <p className="mt-2 text-3xl font-extrabold">Rp0</p>
+        <ul className="mt-4 flex-1 space-y-2 text-sm text-slate-700">
+          <Check>Akses hanya 1 paket soal</Check>
+          <Check>Simulasi CAT seperti asli</Check>
+        </ul>
+        <Link
+          href="/dashboard"
+          className="mt-6 rounded-lg border border-brand-600 py-2.5 text-center font-semibold text-brand-700 hover:bg-brand-50"
+        >
+          Mulai gratis
+        </Link>
+      </div>
+      <div className="relative flex flex-col rounded-2xl bg-brand-700 p-6 text-white shadow-lg ring-2 ring-accent-400">
+        <span className="absolute -top-3 right-6 rounded-full bg-accent-400 px-3 py-0.5 text-xs font-bold text-brand-900">
+          Paling lengkap
+        </span>
+        <h3 className="font-semibold">Paket TryOut {rupiah(price)}</h3>
+        <p className="mt-2 text-3xl font-extrabold">{rupiah(price)}</p>
+        <ul className="mt-4 flex-1 space-y-2 text-sm text-brand-50">
+          <Check>Akses lebih dari 10 paket soal</Check>
+          <Check>Simulasi CAT seperti asli</Check>
+          <Check>Fitur peringkat</Check>
+          <Check>Akses soal seumur hidup</Check>
+        </ul>
+        {bundle ? (
+          <form action={buyBundle} className="mt-6">
+            <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
+              Pilih paket
+            </button>
+          </form>
+        ) : (
+          <p className="mt-6 rounded-lg bg-white/10 py-2.5 text-center text-sm">Segera hadir</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -174,7 +237,7 @@ async function Packages() {
                 p.is_premium ? "bg-accent-100 text-brand-900" : "bg-emerald-100 text-emerald-800"
               }`}
             >
-              {p.is_premium ? (p.price ? `Premium · Rp${p.price.toLocaleString("id-ID")}` : "Premium") : "Gratis"}
+              {p.is_premium ? (p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
             </span>
           </div>
           {p.description && <p className="mt-2 flex-1 text-sm text-slate-600">{p.description}</p>}
@@ -182,9 +245,17 @@ async function Packages() {
             {p.package_sections.reduce((n, s) => n + s.question_count, 0)} soal · {p.duration_minutes} menit
           </p>
           <div className="mt-4 flex gap-3 text-sm">
-            <Link href="/dashboard" className="flex-1 rounded-lg bg-brand-600 py-2 text-center font-semibold text-white">
-              Kerjakan
-            </Link>
+            {p.is_premium && p.price ? (
+              <form action={buyPackage.bind(null, p.id)} className="flex-1">
+                <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 font-semibold text-brand-900 hover:bg-accent-300">
+                  Beli {rupiah(p.price)}
+                </button>
+              </form>
+            ) : (
+              <Link href="/dashboard" className="flex-1 rounded-lg bg-brand-600 py-2 text-center font-semibold text-white">
+                Kerjakan
+              </Link>
+            )}
             <Link href={`/peringkat/${p.id}`} className="self-center font-medium text-brand-600 hover:underline">
               Peringkat
             </Link>

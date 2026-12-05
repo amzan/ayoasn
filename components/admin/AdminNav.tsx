@@ -8,6 +8,8 @@ const LINKS = [
   { href: "/admin/soal", label: "Bank Soal" },
   { href: "/admin/import", label: "Import" },
   { href: "/admin/paket", label: "Paket" },
+  { href: "/admin/bundel", label: "Paket Bundel" },
+  { href: "/admin/transaksi", label: "Transaksi" },
   { href: "/admin/kategori", label: "Kategori" },
   { href: "/admin/topik", label: "Sub-materi" },
   { href: "/admin/pengguna", label: "Pengguna & Akses" },

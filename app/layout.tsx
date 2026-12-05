@@ -14,10 +14,20 @@ export const metadata: Metadata = {
   },
   description:
     "Latihan tryout simulasi CAT SKD (TWK, TIU, TKP) untuk CPNS dan Sekolah Kedinasan, lengkap dengan pembahasan dan peringkat.",
+  // URL absolut untuk gambar preview link (app/opengraph-image.jpg, dibuat oleh scripts/og-image.mjs).
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://ayoasn.com"),
+  openGraph: {
+    type: "website",
+    siteName: "AyoASN",
+    locale: "id_ID",
+    title: "AyoASN — Latihan SKD seperti hari ujian",
+    description: "Tryout CAT SKD CPNS & Sekolah Kedinasan: TWK, TIU, TKP dengan pembahasan dan peringkat.",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1e06aa",
+  themeColor: "#1f4fa6",
   width: "device-width",
   initialScale: 1,
 };

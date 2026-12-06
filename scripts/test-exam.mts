@@ -1,7 +1,9 @@
 // Uji logika klien ujian (tanpa browser). Jalankan: npm run test:exam
 import assert from "node:assert/strict";
 import { createAnswerSync, type Answer, type SendResult } from "../lib/exam/answer-sync.ts";
+import { evaluate, levelOf } from "../lib/exam/evaluation.ts";
 import { splitMath } from "../lib/exam/rich-text.ts";
+import type { ReviewQuestion, SectionResult } from "../lib/exam/types.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -62,5 +64,87 @@ console.log("  ✓ splitMath");
   await sync.set("q1", { optionId: "a", doubtful: false });
   assert.equal(states.at(-1), true);
   console.log("  ✓ ujian ditutup server dilaporkan");
+}
+
+// evaluasi belajar: level per topik, prioritas, jarak ambang, kebiasaan
+{
+  let no = 0;
+  const q = (
+    subtest: "TWK" | "TIU" | "TKP",
+    topic: string,
+    outcome: "benar" | "salah" | "kosong" | number,
+    doubtful = false,
+  ): ReviewQuestion => ({
+    no: ++no,
+    id: `q${no}`,
+    subtest,
+    topic,
+    body: "",
+    image_url: null,
+    explanation: null,
+    options: [],
+    doubtful,
+    answer: outcome === "kosong" ? null : "x",
+    is_correct: subtest === "TKP" ? null : outcome === "benar",
+    points: typeof outcome === "number" ? outcome : outcome === "benar" ? 5 : 0,
+  });
+  const qs = [
+    ...[1, 2, 3, 4, 5].map(() => q("TWK", "Pilar Negara", "benar")),
+    q("TWK", "Integritas", "salah", true),
+    q("TWK", "Integritas", "kosong"),
+    q("TWK", "Integritas", "benar", true),
+    q("TWK", "Integritas", "salah", true),
+    q("TIU", "Verbal - Analogi", "benar"),
+    q("TIU", "Verbal - Analogi", "benar"),
+    q("TIU", "Verbal - Analogi", "salah"),
+    q("TKP", "Profesionalisme", 5),
+    q("TKP", "Profesionalisme", 3),
+    q("TKP", "Profesionalisme", 4),
+  ];
+  const sec = (subtest: "TWK" | "TIU" | "TKP", score: number, max: number, passing: number, total: number): SectionResult => ({
+    subtest,
+    score,
+    max_score: max,
+    passing_grade: passing,
+    passed: score >= passing,
+    total,
+    answered: total,
+    blank: 0,
+    correct: null,
+    wrong: null,
+  });
+  const ev = evaluate(
+    {
+      sections: [sec("TWK", 30, 45, 35, 9), sec("TIU", 10, 15, 10, 3), sec("TKP", 12, 15, 10, 3)],
+      score_total: 52,
+      duration_seconds: 600,
+      status: "submitted",
+      blank_count: 1,
+    },
+    qs,
+    { durationMinutes: 100, previous: { score_total: 40, sections: [{ subtest: "TWK", score: 20 }] } },
+  );
+  const by = (k: string) => ev.topics.find((t) => t.key === k)!;
+  assert.equal(by("TWK:Pilar Negara").level, "kuat");
+  assert.equal(by("TWK:Integritas").level, "lemah");
+  assert.deepEqual(by("TWK:Integritas").missedNos, [6, 7, 9]);
+  assert.equal(by("TWK:Integritas").blank, 1);
+  assert.equal(by("TWK:Integritas").doubtfulRight, 1);
+  assert.equal(by("TIU:Verbal - Analogi").level, "sedang");
+  assert.equal(by("TKP:Profesionalisme").mastery, 12 / 15);
+  assert.equal(by("TKP:Profesionalisme").level, "sedang");
+  assert.equal(ev.priorities[0].key, "TWK:Integritas", "subtes belum lulus dengan poin hilang terbanyak didahulukan");
+  assert.ok(!ev.priorities.some((t) => t.level === "kuat"));
+  assert.deepEqual(ev.counts, { lemah: 1, sedang: 2, kuat: 1 });
+  const twk = ev.sections.find((s) => s.subtest === "TWK")!;
+  assert.equal(twk.need, 1); // (35 − 30) / 5 poin per soal
+  assert.equal(twk.delta, 10);
+  assert.equal(ev.sections.find((s) => s.subtest === "TIU")!.delta, null);
+  assert.equal(ev.totalDelta, 12);
+  assert.ok(ev.insights.some((x) => x.title === "1 soal dibiarkan kosong"));
+  assert.ok(ev.insights.some((x) => x.title.startsWith("Selesai cepat")));
+  assert.equal(levelOf("TKP", 0.84), "kuat");
+  assert.equal(levelOf("TIU", 0.59), "lemah");
+  console.log("  ✓ evaluasi belajar");
 }
 console.log("\nSemua uji klien ujian lulus.");

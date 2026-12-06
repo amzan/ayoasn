@@ -99,8 +99,29 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
         ))}
       </section>
 
+      <Link
+        href={`/hasil/${id}/evaluasi`}
+        className="flex items-center gap-4 rounded-2xl bg-brand-600 p-4 text-white shadow-sm transition hover:bg-brand-700"
+      >
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 text-xl">
+          📊
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Evaluasi Belajarku</span>
+          <span className="block text-sm text-brand-100">
+            Lihat topik yang perlu dipelajari ulang, yang sudah dikuasai, dan tips menaikkan skormu.
+          </span>
+        </span>
+        <span aria-hidden className="text-xl">
+          →
+        </span>
+      </Link>
+
       <div className="flex flex-wrap gap-3">
-        <Link href={`/hasil/${id}/pembahasan`} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">
+        <Link
+          href={`/hasil/${id}/pembahasan`}
+          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
           Lihat pembahasan
         </Link>
         <Link

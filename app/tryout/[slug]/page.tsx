@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ShareButton } from "@/components/ShareButton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { breadcrumb, JsonLd } from "@/components/JsonLd";
@@ -104,6 +105,12 @@ async function Detail({
           </p>
           <h1 className="mt-3 text-3xl leading-tight font-extrabold sm:text-4xl">{p.title}</h1>
           <p className="mt-3 max-w-2xl text-brand-100">{p.description || packageSummary(p)}</p>
+          <ShareButton
+            path={`/tryout/${p.slug}`}
+            title={p.title}
+            label="Bagikan tryout ini"
+            className="mt-4 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-semibold hover:bg-white/25"
+          />
         </div>
       </section>
 

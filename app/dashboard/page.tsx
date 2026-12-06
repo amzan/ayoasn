@@ -110,14 +110,22 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold">Halo, {user.name}!</h1>
         <p className="mt-1 text-sm text-slate-500">{user.email}</p>
-        <form action="/auth/signout" method="post" className="mt-4">
-          <button
-            type="submit"
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            href="/dashboard/affiliate"
+            className="rounded-lg bg-accent-400 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300"
           >
-            Keluar
-          </button>
-        </form>
+            Affiliate: dapatkan komisi
+          </Link>
+          <form action="/auth/signout" method="post">
+            <button
+              type="submit"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Keluar
+            </button>
+          </form>
+        </div>
       </div>
 
       {bayar === "sukses" && (

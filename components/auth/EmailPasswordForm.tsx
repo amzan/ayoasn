@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { readRefCookie } from "@/lib/affiliate";
 import { TURNSTILE_SITE_KEY } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
 import { Turnstile } from "./Turnstile";
@@ -64,7 +65,8 @@ export function EmailPasswordForm({ next, disabled = false }: { next: string; di
           email,
           password,
           options: {
-            data: { full_name: String(form.get("full_name")).trim() },
+            // ref: kode affiliate dari tautan yang dibuka sebelumnya (dicatat oleh database).
+            data: { full_name: String(form.get("full_name")).trim(), ref: readRefCookie() ?? undefined },
             emailRedirectTo: callback + encodeURIComponent(next),
             captchaToken: captcha,
           },

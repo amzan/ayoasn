@@ -22,6 +22,13 @@ const MESSAGES: Record<string, string> = {
   PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",
   SLUG_TAKEN: "Slug sudah dipakai. Gunakan slug lain.",
   USER_NOT_FOUND: "Pengguna tidak ditemukan.",
+  // Affiliate
+  PAYOUT_MIN: "Jumlah pencairan di bawah batas minimal.",
+  PAYOUT_BALANCE: "Jumlah pencairan melebihi saldo komisi.",
+  PAYOUT_PENDING: "Masih ada pengajuan pencairan yang menunggu diproses.",
+  PAYOUT_NOT_PENDING: "Pengajuan ini sudah diproses.",
+  INVALID_PAYOUT_DATA: "Data pencairan tidak lengkap atau tidak valid.",
+  INVALID_AFFILIATE_SETTINGS: "Pengaturan affiliate tidak valid.",
 };
 
 // Kode error bawaan Postgres yang mungkin muncul dari penulisan langsung ke tabel.

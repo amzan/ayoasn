@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { normalizeRef, REF_COOKIE, REF_MAX_AGE, REF_PARAM } from "@/lib/affiliate";
 import { isSupabaseConfigured, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/env";
 
 /** Rute yang wajib login. Pengecekan peran admin dilakukan di layout /admin. */
@@ -43,8 +44,22 @@ export async function updateSession(request: NextRequest) {
     url.searchParams.set("next", `${pathname}${search}`);
     const redirect = NextResponse.redirect(url);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-    return redirect;
+    return rememberRef(request, redirect);
   }
 
+  return rememberRef(request, response);
+}
+
+/** Tautan affiliate (?ref=KODE): simpan kodenya untuk pendaftaran berikutnya. */
+function rememberRef(request: NextRequest, response: NextResponse) {
+  const ref = normalizeRef(request.nextUrl.searchParams.get(REF_PARAM));
+  if (ref) {
+    response.cookies.set(REF_COOKIE, ref, {
+      path: "/",
+      maxAge: REF_MAX_AGE,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
+  }
   return response;
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ShareButton } from "@/components/ShareButton";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { breadcrumb, JsonLd } from "@/components/JsonLd";
@@ -78,7 +79,8 @@ async function Article({ params }: { params: PageProps<"/artikel/[slug]">["param
       </nav>
       <h1 className="mt-3 text-3xl leading-tight font-extrabold text-slate-900 sm:text-4xl">{a.title}</h1>
       <p className="mt-3 text-sm text-slate-500">
-        Tim AyoASN · <time dateTime={a.published_at}>{formatArticleDate(a.published_at)}</time>
+        Tim AyoASN · <time dateTime={a.published_at}>{formatArticleDate(a.published_at)}</time> ·{" "}
+        <ShareButton path={`/artikel/${a.slug}`} title={a.title} className="font-semibold text-brand-600 hover:underline" />
       </p>
       {a.cover_url && (
         // eslint-disable-next-line @next/next/no-img-element

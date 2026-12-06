@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { normalizeRef, REF_COOKIE } from "@/lib/affiliate";
 import { safeNextPath } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,7 +13,15 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      return redirectTo(next);
+      // Daftar lewat Google dari tautan affiliate: catat perujuk (database hanya menerima untuk akun baru).
+      const ref = normalizeRef(request.cookies.get(REF_COOKIE)?.value);
+      const response = redirectTo(next);
+      if (ref) {
+        const { error: refError } = await supabase.rpc("claim_referral", { p_code: ref });
+        if (refError) console.error("claim_referral gagal:", refError.message);
+        response.cookies.delete(REF_COOKIE);
+      }
+      return response;
     }
   }
 

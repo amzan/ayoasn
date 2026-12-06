@@ -5,7 +5,7 @@ import { pageParam, param } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import { rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { processPayout, recordPayout, saveAffiliateSettings } from "../_actions/affiliate";
+import { processPayout, saveAffiliateSettings } from "../_actions/affiliate";
 
 export const metadata: Metadata = { title: "Affiliate" };
 
@@ -78,7 +78,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
     <>
       <PageHeader
         title="Affiliate"
-        description="Komisi dari pembelian Paket TryOut oleh pengguna yang mendaftar lewat tautan affiliate. Pencairan ditransfer di luar sistem lalu dicatat di sini."
+        description="Komisi dari pembelian Paket TryOut oleh pengguna yang mendaftar lewat tautan affiliate. Pencairan hanya lewat pengajuan affiliator, ditransfer di luar sistem lalu ditandai di sini."
       />
 
       <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -199,34 +199,6 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
                     </p>
                   </div>
                 </div>
-                {Number(a.balance) > 0 && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-xs font-medium text-brand-600">Catat pencairan manual</summary>
-                    <ActionForm
-                      action={recordPayout}
-                      className="mt-2 flex flex-wrap items-end gap-2"
-                      confirmMessage="Catat pencairan ini sebagai sudah ditransfer?"
-                    >
-                      <input type="hidden" name="affiliate_id" value={a.id} />
-                      <Field label="Jumlah (Rp)" htmlFor={`amt-${a.id}`}>
-                        <input
-                          id={`amt-${a.id}`}
-                          name="amount"
-                          type="number"
-                          min={1}
-                          max={a.balance}
-                          defaultValue={a.balance}
-                          required
-                          className={`${inputClass} max-w-40`}
-                        />
-                      </Field>
-                      <Field label="Catatan / rekening tujuan" htmlFor={`rn-${a.id}`} className="min-w-56 flex-1">
-                        <input id={`rn-${a.id}`} name="note" maxLength={200} className={inputClass} />
-                      </Field>
-                      <SubmitButton>Catat</SubmitButton>
-                    </ActionForm>
-                  </details>
-                )}
               </li>
             ))}
           </ul>

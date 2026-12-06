@@ -39,22 +39,3 @@ export async function processPayout(formData: FormData): Promise<ActionResult> {
   refresh();
   return { ok: true, message: status.data === "paid" ? "Pencairan dicatat sudah dibayar." : "Pengajuan ditolak." };
 }
-
-/** Catat pencairan yang sudah ditransfer admin tanpa pengajuan. */
-export async function recordPayout(formData: FormData): Promise<ActionResult> {
-  const admin = await getAdminClient();
-  if (!admin) return forbidden();
-  const id = z.uuid().safeParse(str(formData, "affiliate_id"));
-  const amount = digits(str(formData, "amount"));
-  if (!id.success) return fail("Affiliator tidak valid.");
-  if (!Number.isInteger(amount) || amount <= 0) return fail("Isi jumlah pencairan.");
-
-  const { error } = await admin.supabase.rpc("admin_record_payout", {
-    p_affiliate_id: id.data,
-    p_amount: amount,
-    p_note: str(formData, "note") || null,
-  });
-  if (error) return fail(error);
-  refresh();
-  return { ok: true, message: "Pencairan dicatat." };
-}

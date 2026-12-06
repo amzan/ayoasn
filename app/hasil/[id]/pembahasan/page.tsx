@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { EvaluationSummaryCard } from "@/components/exam/EvaluationSummary";
 import { RichText } from "@/components/exam/RichText";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
 import { rpcErrorCode } from "@/lib/errors";
-import type { AttemptReview, ReviewQuestion } from "@/lib/exam/types";
+import { evaluate } from "@/lib/exam/evaluation";
+import type { AttemptResult, AttemptReview, ReviewQuestion } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Pembahasan", robots: { index: false, follow: false } };
@@ -40,7 +42,10 @@ async function Review({ params }: { params: PageProps<"/hasil/[id]/pembahasan">[
   await requireUser(`/hasil/${id}/pembahasan`);
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_attempt_review", { p_attempt_id: id });
+  const [{ data, error }, res] = await Promise.all([
+    supabase.rpc("get_attempt_review", { p_attempt_id: id }),
+    supabase.rpc("get_attempt_result", { p_attempt_id: id }),
+  ]);
   if (error) {
     const code = rpcErrorCode(error);
     if (code === "ATTEMPT_IN_PROGRESS") redirect(`/ujian/${id}`);
@@ -48,6 +53,8 @@ async function Review({ params }: { params: PageProps<"/hasil/[id]/pembahasan">[
     throw new Error("Gagal memuat pembahasan.");
   }
   const { questions } = data as AttemptReview;
+  const result = res.data as AttemptResult | null;
+  const evaluation = result?.sections ? evaluate(result, questions) : null;
 
   return (
     <div className="space-y-4">
@@ -57,6 +64,10 @@ async function Review({ params }: { params: PageProps<"/hasil/[id]/pembahasan">[
           ← Kembali ke hasil
         </Link>
       </div>
+
+      {evaluation && (
+        <EvaluationSummaryCard evaluation={evaluation} attemptId={id} subtitle={`Ringkasan dari sesi ini: ${result!.package.title}`} />
+      )}
 
       <nav aria-label="Nomor soal" className="flex flex-wrap gap-1 rounded-2xl bg-white p-3 shadow-sm">
         {questions.map((q) => (

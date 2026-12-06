@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { evaluate, LEVEL_LABEL, type Level } from "@/lib/exam/evaluation";
+import { type Evaluation, evaluate, LEVEL_LABEL, type Level } from "@/lib/exam/evaluation";
 import type { AttemptResult, AttemptReview, SectionResult } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,15 +38,26 @@ export async function EvaluationSummary({ attempt }: { attempt: LatestAttempt })
     },
     (data as AttemptReview).questions,
   );
+  return (
+    <EvaluationSummaryCard
+      evaluation={ev}
+      attemptId={attempt.id}
+      subtitle={`Dari tryout terakhir: ${attempt.package.title}`}
+    />
+  );
+}
+
+/** Kartu ringkasan Evaluasi Belajarku (tanpa pengambilan data). */
+export function EvaluationSummaryCard({ evaluation: ev, attemptId, subtitle }: { evaluation: Evaluation; attemptId: string; subtitle: string }) {
   const levels: Level[] = ev.counts.belum > 0 ? ["lemah", "sedang", "kuat", "belum"] : ["lemah", "sedang", "kuat"];
-  const href = `/hasil/${attempt.id}/evaluasi`;
+  const href = `/hasil/${attemptId}/evaluasi`;
 
   return (
     <section className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-semibold">Evaluasi Belajarku</h2>
-          <p className="truncate text-xs text-slate-500">Dari tryout terakhir: {attempt.package.title}</p>
+          <p className="truncate text-xs text-slate-500">{subtitle}</p>
         </div>
         <Link href={href} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
           Buka evaluasi lengkap →

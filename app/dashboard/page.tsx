@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { EvaluationSummary, type LatestAttempt } from "@/components/exam/EvaluationSummary";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
@@ -46,7 +47,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .eq("user_id", user.id),
     supabase
       .from("attempts")
-      .select("id, submitted_at, score_total, passed, package:packages(title)")
+      .select("id, status, started_at, submitted_at, score_total, blank_count, section_results, passed, package:packages(title)")
       .neq("status", "in_progress")
       .eq("user_id", user.id)
       .order("submitted_at", { ascending: false }),
@@ -84,13 +85,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     package_sections: { question_count: number }[];
   }[];
   const running = (open ?? []) as unknown as { id: string; package: { title: string } }[];
-  const history = (done ?? []) as unknown as {
-    id: string;
-    submitted_at: string;
-    score_total: number;
-    passed: boolean;
-    package: { title: string };
-  }[];
+  const history = (done ?? []) as unknown as (LatestAttempt & { passed: boolean })[];
   const best = Math.max(0, ...history.map((h) => h.score_total));
   const stats = [
     { label: "Tryout selesai", value: history.length },
@@ -164,6 +159,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           </div>
         ))}
       </section>
+
+      {history[0] && (
+        <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-white" />}>
+          <EvaluationSummary attempt={history[0]} />
+        </Suspense>
+      )}
 
       {recent.length > 1 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -279,6 +280,9 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
                 </span>
                 <Link href={`/hasil/${h.id}`} className="text-brand-600 hover:underline">
                   Hasil
+                </Link>
+                <Link href={`/hasil/${h.id}/evaluasi`} className="text-brand-600 hover:underline">
+                  Evaluasi
                 </Link>
               </li>
             ))}

@@ -866,20 +866,45 @@ await test("komisi 20% hanya dari pembelian bundel, sekali per order; persen bar
   assert.equal(Number(s.referrals), 2);
   assert.equal(Number(s.rate), 10);
 });
+await test("rekening pencairan: tervalidasi, privat (admin pun tidak bisa membaca), wajib sebelum mengajukan", async () => {
+  await expectError(rpc(U1, "request_payout", { p_amount: 14700 }), /PAYOUT_ACCOUNT_REQUIRED/);
+  const acc = (o) => ({ p_method: "bank", p_provider: "BCA", p_account_number: "123 456 7890", p_account_name: "Budi", ...o });
+  await expectError(rpc(U1, "save_payout_account", acc({ p_account_number: "12" })), /INVALID_PAYOUT_ACCOUNT/);
+  await expectError(rpc(U1, "save_payout_account", acc({ p_method: "ewallet", p_account_number: "12345678" })), /INVALID_PAYOUT_ACCOUNT/);
+  await expectError(rpc(U1, "save_payout_account", acc({ p_method: "pos" })), /INVALID_PAYOUT_ACCOUNT/);
+  await rpc(U1, "save_payout_account", acc({ p_method: "ewallet", p_provider: "DANA", p_account_number: "+62 812-3456-7890" }));
+  let { rows } = await asUser(U1, (tx) => tx.query(`select method, account_number from public.affiliate_payout_accounts`));
+  assert.deepEqual(rows, [{ method: "ewallet", account_number: "081234567890" }]);
+  await rpc(U1, "save_payout_account", acc());
+  ({ rows } = await asUser(U1, (tx) => tx.query(`select provider, account_number from public.affiliate_payout_accounts`)));
+  assert.deepEqual(rows, [{ provider: "BCA", account_number: "1234567890" }], "rekening diperbarui");
+  ({ rows } = await asUser(ADMIN, (tx) => tx.query(`select * from public.affiliate_payout_accounts`)));
+  assert.equal(rows.length, 0, "admin bisa membaca rekening");
+  ({ rows } = await asUser(U2, (tx) => tx.query(`select * from public.affiliate_payout_accounts`)));
+  assert.equal(rows.length, 0, "rekening orang lain terlihat");
+  await expectError(
+    asUser(U1, (tx) => tx.query(`update public.affiliate_payout_accounts set account_name = 'x'`)),
+    /permission denied/,
+  );
+});
 await test("pencairan: minimal, maks saldo, satu menunggu; tolak mengembalikan saldo; hanya admin memproses", async () => {
-  const bank = { p_bank_name: "BCA", p_account_number: "123", p_account_name: "Budi" };
-  await expectError(rpc(U1, "request_payout", { p_amount: 14700, ...bank }), /PAYOUT_MIN/);
+  await expectError(rpc(U1, "request_payout", { p_amount: 14700 }), /PAYOUT_MIN/);
   await rpc(ADMIN, "admin_save_affiliate_settings", { p_rate: 20, p_min_payout: 10000 });
-  await expectError(rpc(U1, "request_payout", { p_amount: 20000, ...bank }), /PAYOUT_BALANCE/);
-  await expectError(rpc(U1, "request_payout", { p_amount: 10000, ...bank, p_bank_name: " " }), /INVALID_PAYOUT_DATA/);
-  const id = await rpc(U1, "request_payout", { p_amount: 10000, ...bank });
-  await expectError(rpc(U1, "request_payout", { p_amount: 10000, ...bank }), /PAYOUT_PENDING/);
+  await expectError(rpc(U1, "request_payout", { p_amount: 20000 }), /PAYOUT_BALANCE/);
+  const id = await rpc(U1, "request_payout", { p_amount: 10000 });
+  await expectError(rpc(U1, "request_payout", { p_amount: 10000 }), /PAYOUT_PENDING/);
+  const pending = (await rpc(ADMIN, "admin_list_payouts", { p_status: "pending" })).payouts[0];
+  assert.deepEqual(
+    [pending.method, pending.bank_name, pending.account_number, pending.account_name],
+    ["bank", "BCA", "1234567890", "Budi"],
+    "admin melihat salinan rekening di pengajuan",
+  );
   assert.equal((await rpc(U1, "affiliate_summary")).balance, 4700);
   await expectError(rpc(U1, "admin_process_payout", { p_payout_id: id, p_status: "paid" }), /FORBIDDEN/);
   await rpc(ADMIN, "admin_process_payout", { p_payout_id: id, p_status: "rejected", p_note: "rekening salah" });
   await expectError(rpc(ADMIN, "admin_process_payout", { p_payout_id: id, p_status: "paid" }), /PAYOUT_NOT_PENDING/);
   assert.equal((await rpc(U1, "affiliate_summary")).balance, 14700);
-  const id2 = await rpc(U1, "request_payout", { p_amount: 14700, ...bank });
+  const id2 = await rpc(U1, "request_payout", { p_amount: 14700 });
   await rpc(ADMIN, "admin_process_payout", { p_payout_id: id2, p_status: "paid", p_note: "TRF-1" });
   const s = await rpc(U1, "affiliate_summary");
   assert.equal(s.balance, 0);

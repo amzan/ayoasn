@@ -29,6 +29,7 @@ interface Payout {
   affiliate_id: string;
   amount: number;
   status: "pending" | "paid" | "rejected";
+  method: "bank" | "ewallet" | null;
   bank_name: string | null;
   account_number: string | null;
   account_name: string | null;
@@ -140,7 +141,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
                       <p className="text-lg font-bold">{rupiah(p.amount)}</p>
                       <p className="text-slate-500">{who(p)}</p>
                       <p className="mt-1 font-medium">
-                        {p.bank_name} · {p.account_number} · a.n. {p.account_name}
+                        {p.method === "ewallet" ? "E-wallet" : "Bank"} {p.bank_name} · {p.account_number} · a.n. {p.account_name}
                       </p>
                       <p className="text-xs text-slate-500">Diajukan {formatDate(p.requested_at, true)}</p>
                     </div>

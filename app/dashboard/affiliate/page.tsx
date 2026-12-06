@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
 import { rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { requestPayout } from "./actions";
+import { requestPayout, savePayoutAccount } from "./actions";
 
 export const metadata: Metadata = { title: "Affiliate", robots: { index: false, follow: false } };
 
@@ -26,6 +26,15 @@ interface AffiliateSummary {
   pending_total: number;
   balance: number;
 }
+
+interface PayoutAccount {
+  method: "bank" | "ewallet";
+  provider: string;
+  account_number: string;
+  account_name: string;
+}
+
+const PROVIDERS = ["BCA", "BRI", "BNI", "Mandiri", "BSI", "CIMB Niaga", "BTN", "Permata", "DANA", "GoPay", "OVO", "ShopeePay", "LinkAja"];
 
 const PAYOUT_STATUS = {
   pending: { label: "Menunggu", tone: "amber" },
@@ -50,7 +59,7 @@ export default function AffiliatePage() {
 async function AffiliateContent() {
   const user = await requireUser("/dashboard/affiliate");
   const supabase = await createClient();
-  const [{ data: summary }, { data: commissions }, { data: payouts }] = await Promise.all([
+  const [{ data: summary }, { data: commissions }, { data: payouts }, { data: accountData }] = await Promise.all([
     supabase.rpc("affiliate_summary"),
     supabase
       .from("affiliate_commissions")
@@ -64,7 +73,13 @@ async function AffiliateContent() {
       .eq("affiliate_id", user.id)
       .order("requested_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("affiliate_payout_accounts")
+      .select("method, provider, account_number, account_name")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
+  const account = accountData as PayoutAccount | null;
   const s = summary as AffiliateSummary | null;
   if (!s) return <EmptyState>Gagal memuat data affiliate. Muat ulang halaman.</EmptyState>;
   const link = withRef(`${SITE_URL}/`, s.code);
@@ -118,9 +133,77 @@ async function AffiliateContent() {
       </dl>
 
       <Card>
+        <h2 className="font-semibold">Rekening pencairan</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Rekening bank atau nomor HP e-wallet tujuan transfer komisi. Hanya kamu yang bisa melihatnya; admin baru menerima
+          datanya saat kamu mengajukan pencairan.
+        </p>
+        {account && (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+            <span className="font-semibold">{account.provider}</span> · {account.account_number} · a.n. {account.account_name}
+          </p>
+        )}
+        <details className="mt-3" open={!account}>
+          <summary className="cursor-pointer text-sm font-medium text-brand-600">
+            {account ? "Ubah rekening" : "Isi rekening"}
+          </summary>
+          <ActionForm action={savePayoutAccount} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Jenis" htmlFor="method">
+              <select id="method" name="method" required defaultValue={account?.method ?? "bank"} className={inputClass}>
+                <option value="bank">Rekening bank</option>
+                <option value="ewallet">E-wallet</option>
+              </select>
+            </Field>
+            <Field label="Nama bank / e-wallet" htmlFor="provider" hint="Mis. BCA, BRI, Mandiri, DANA, GoPay, OVO">
+              <input
+                id="provider"
+                name="provider"
+                list="payout-providers"
+                required
+                minLength={2}
+                maxLength={60}
+                defaultValue={account?.provider}
+                className={inputClass}
+              />
+              <datalist id="payout-providers">
+                {PROVIDERS.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Nomor rekening / nomor HP e-wallet" htmlFor="account_number" hint="E-wallet: nomor HP terdaftar, mis. 0812…">
+              <input
+                id="account_number"
+                name="account_number"
+                inputMode="numeric"
+                required
+                maxLength={25}
+                defaultValue={account?.account_number}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="Atas nama" htmlFor="account_name" hint="Sesuai nama di bank / e-wallet.">
+              <input
+                id="account_name"
+                name="account_name"
+                required
+                minLength={2}
+                maxLength={100}
+                defaultValue={account?.account_name}
+                className={inputClass}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <SubmitButton>Simpan rekening</SubmitButton>
+            </div>
+          </ActionForm>
+        </details>
+      </Card>
+
+      <Card>
         <h2 className="font-semibold">Cairkan komisi</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Minimal pencairan {rupiah(s.min_payout)}. Admin mentransfer secara manual ke rekening/e-wallet yang kamu isi.
+          Minimal pencairan {rupiah(s.min_payout)}. Admin mentransfer secara manual ke rekening pencairanmu.
         </p>
         {hasPending ? (
           <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -130,9 +213,13 @@ async function AffiliateContent() {
           <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
             Saldo belum mencapai batas minimal pencairan.
           </p>
+        ) : !account ? (
+          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Isi rekening pencairan di atas terlebih dahulu.
+          </p>
         ) : (
-          <ActionForm action={requestPayout} className="mt-4 grid gap-3 sm:grid-cols-2" resetOnSuccess>
-            <Field label="Jumlah (Rp)" htmlFor="amount" hint={`Saldo ${rupiah(s.balance)}`}>
+          <ActionForm action={requestPayout} className="mt-4 flex flex-wrap items-end gap-3" resetOnSuccess>
+            <Field label="Jumlah (Rp)" htmlFor="amount" hint={`Saldo ${rupiah(s.balance)} · ke ${account.provider} ${account.account_number}`}>
               <input
                 id="amount"
                 name="amount"
@@ -141,21 +228,10 @@ async function AffiliateContent() {
                 min={s.min_payout}
                 max={s.balance}
                 defaultValue={s.balance}
-                className={inputClass}
+                className={`${inputClass} max-w-48`}
               />
             </Field>
-            <Field label="Bank / e-wallet" htmlFor="bank_name" hint="Mis. BCA, BRI, DANA, GoPay">
-              <input id="bank_name" name="bank_name" required maxLength={60} className={inputClass} />
-            </Field>
-            <Field label="Nomor rekening / HP" htmlFor="account_number">
-              <input id="account_number" name="account_number" required maxLength={40} className={inputClass} />
-            </Field>
-            <Field label="Atas nama" htmlFor="account_name">
-              <input id="account_name" name="account_name" required maxLength={100} className={inputClass} />
-            </Field>
-            <div className="sm:col-span-2">
-              <SubmitButton pendingText="Mengirim…">Ajukan pencairan</SubmitButton>
-            </div>
+            <SubmitButton pendingText="Mengirim…">Ajukan pencairan</SubmitButton>
           </ActionForm>
         )}
       </Card>

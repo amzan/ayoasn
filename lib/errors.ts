@@ -29,6 +29,9 @@ const MESSAGES: Record<string, string> = {
   PAYOUT_NOT_PENDING: "Pengajuan ini sudah diproses.",
   INVALID_PAYOUT_DATA: "Data pencairan tidak lengkap atau tidak valid.",
   INVALID_AFFILIATE_SETTINGS: "Pengaturan affiliate tidak valid.",
+  INVALID_PAYOUT_ACCOUNT:
+    "Data rekening tidak valid. Nomor rekening 5–20 angka; nomor HP e-wallet diawali 08 (atau +62).",
+  PAYOUT_ACCOUNT_REQUIRED: "Simpan rekening bank atau e-wallet terlebih dahulu.",
 };
 
 // Kode error bawaan Postgres yang mungkin muncul dari penulisan langsung ke tabel.

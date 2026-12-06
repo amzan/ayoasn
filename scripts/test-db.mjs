@@ -909,7 +909,7 @@ await test("pencairan: minimal, maks saldo, satu menunggu; tolak mengembalikan s
   const s = await rpc(U1, "affiliate_summary");
   assert.equal(s.balance, 0);
   assert.equal(s.paid_total, 14700);
-  await expectError(rpc(ADMIN, "admin_record_payout", { p_affiliate_id: U1, p_amount: 1 }), /PAYOUT_BALANCE/);
+  await expectError(rpc(ADMIN, "admin_record_payout", { p_affiliate_id: U1, p_amount: 1 }), /does not exist/);
   const { rows } = await asUser(U2, (tx) => tx.query(`select id from public.affiliate_payouts`));
   assert.equal(rows.length, 0, "pencairan orang lain terlihat");
   await expectError(

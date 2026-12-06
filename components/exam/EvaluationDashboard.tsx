@@ -10,8 +10,8 @@ const LEVEL_STYLE: Record<Level, { chip: string; bar: string; dot: string }> = {
   lemah: { chip: "bg-red-100 text-red-700", bar: "bg-red-500", dot: "bg-red-500" },
   sedang: { chip: "bg-amber-100 text-amber-800", bar: "bg-amber-500", dot: "bg-amber-500" },
   kuat: { chip: "bg-emerald-100 text-emerald-800", bar: "bg-emerald-500", dot: "bg-emerald-500" },
+  belum: { chip: "bg-slate-200 text-slate-700", bar: "bg-slate-400", dot: "bg-slate-400" },
 };
-const LEVELS: Level[] = ["lemah", "sedang", "kuat"];
 const SUBTESTS: Subtest[] = ["TWK", "TIU", "TKP"];
 const TONE = {
   good: { box: "border-emerald-200 bg-emerald-50", icon: "✓", iconCls: "bg-emerald-500" },
@@ -64,6 +64,8 @@ export function EvaluationDashboard(p: Props) {
     [ev.topics, subtest, level],
   );
   const planDone = ev.priorities.filter((t) => done.includes(t.key)).length;
+  // Kartu "Belum dikerjakan" hanya muncul bila ada topik yang seluruh soalnya kosong.
+  const levels: Level[] = ev.counts.belum > 0 ? ["lemah", "sedang", "kuat", "belum"] : ["lemah", "sedang", "kuat"];
 
   const focusTopic = (t: TopicStat) => {
     setSubtest("all");
@@ -102,8 +104,23 @@ export function EvaluationDashboard(p: Props) {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-2">
-          {LEVELS.map((l) => (
+        {ev.lowEffort && (
+          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="font-semibold">
+              Baru {ev.answered} dari {ev.total} soal yang dijawab
+            </p>
+            <p className="mt-1">
+              Evaluasi ini belum mencerminkan kemampuanmu. Topik yang semua soalnya kosong ditandai &ldquo;Belum dikerjakan&rdquo;.{" "}
+              <Link href={`/tryout/${p.packageSlug}`} className="font-semibold underline">
+                Kerjakan ulang tryout sampai selesai
+              </Link>{" "}
+              untuk evaluasi yang akurat.
+            </p>
+          </div>
+        )}
+
+        <div className={`mt-5 grid gap-2 ${levels.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+          {levels.map((l) => (
             <button
               key={l}
               type="button"
@@ -207,11 +224,11 @@ export function EvaluationDashboard(p: Props) {
             </p>
           )}
         </section>
-      ) : (
+      ) : ev.counts.kuat === ev.topics.length ? (
         <section className="rounded-2xl bg-emerald-50 p-5 text-sm text-emerald-800 shadow-sm">
           Semua topik di sesi ini sudah dikuasai. Pertahankan dengan mencoba paket yang lebih sulit.
         </section>
-      )}
+      ) : null}
 
       {/* Peta penguasaan */}
       <section className="rounded-2xl bg-white p-5 shadow-sm">
@@ -345,7 +362,9 @@ function TopicRow({ t, attemptId, open, onToggle }: { t: TopicStat; attemptId: s
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${LEVEL_STYLE[t.level].chip}`}>{LEVEL_LABEL[t.level]}</span>
             <span className="text-xs text-slate-600">
-              {tkp
+              {t.level === "belum"
+                ? `Semua ${t.total} soal dikosongkan — belum bisa dinilai`
+                : tkp
                 ? `${t.correct} opsi terbaik · ${t.total - t.correct - t.blank} kurang tepat · ${t.blank} kosong · rata-rata ${(t.points / t.total).toFixed(1)}/5`
                 : `${t.correct} benar · ${t.wrong} salah · ${t.blank} kosong dari ${t.total} soal`}
             </span>
@@ -358,7 +377,9 @@ function TopicRow({ t, attemptId, open, onToggle }: { t: TopicStat; attemptId: s
           )}
           {t.missedNos.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-slate-700">{tkp ? "Belum opsi terbaik" : "Pelajari ulang soal"}:</p>
+              <p className="text-xs font-semibold text-slate-700">
+              {t.level === "belum" ? "Coba kerjakan soal" : tkp ? "Belum opsi terbaik" : "Pelajari ulang soal"}:
+            </p>
               <div className="mt-1 flex flex-wrap gap-1">
                 {t.missedNos.map((n) => (
                   <Link

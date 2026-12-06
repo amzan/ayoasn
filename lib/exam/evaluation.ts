@@ -2,7 +2,8 @@
 // Murni (tanpa I/O) agar bisa diuji: npm run test:exam
 import type { AttemptResult, ReviewQuestion, SectionResult, Subtest } from "./types";
 
-export type Level = "lemah" | "sedang" | "kuat";
+/** "belum": semua soal topik ini dikosongkan, jadi kemampuannya belum terukur. */
+export type Level = "lemah" | "sedang" | "kuat" | "belum";
 
 export interface TopicStat {
   key: string;
@@ -46,6 +47,10 @@ export interface Evaluation {
   insights: Insight[];
   totalDelta: number | null;
   counts: Record<Level, number>;
+  /** Lebih dari separuh soal kosong: evaluasi belum mencerminkan kemampuan. */
+  lowEffort: boolean;
+  answered: number;
+  total: number;
 }
 
 export interface PreviousAttempt {
@@ -103,7 +108,7 @@ export function evaluate(
   const topics = [...map.values()]
     .map((t) => {
       const mastery = t.maxPoints ? t.points / t.maxPoints : 0;
-      return { ...t, mastery, level: levelOf(t.subtest, mastery) };
+      return { ...t, mastery, level: t.blank === t.total ? ("belum" as const) : levelOf(t.subtest, mastery) };
     })
     .sort((a, b) => order.indexOf(a.subtest) - order.indexOf(b.subtest) || a.mastery - b.mastery);
 
@@ -127,22 +132,28 @@ export function evaluate(
   // Prioritas: topik belum kuat dengan poin hilang terbanyak; subtes yang belum lulus didahulukan.
   const failing = new Set(sections.filter((s) => !s.passed).map((s) => s.subtest));
   const priorities = topics
-    .filter((t) => t.level !== "kuat")
+    .filter((t) => t.level === "lemah" || t.level === "sedang")
     .map((t) => ({ t, w: (t.maxPoints - t.points) * (failing.has(t.subtest) ? 1.5 : 1) }))
     .sort((a, b) => b.w - a.w)
     .slice(0, 3)
     .map((x) => x.t);
 
-  const counts = { lemah: 0, sedang: 0, kuat: 0 };
+  const counts = { lemah: 0, sedang: 0, kuat: 0, belum: 0 };
   for (const t of topics) counts[t.level]++;
+
+  const answered = questions.filter((q) => q.answer).length;
+  const lowEffort = questions.length > 0 && answered * 2 < questions.length;
 
   return {
     topics,
     priorities,
     sections,
-    insights: insights(result, questions, opts.durationMinutes ?? null),
+    insights: insights(result, questions, opts.durationMinutes ?? null, lowEffort),
     totalDelta: opts.previous ? result.score_total - opts.previous.score_total : null,
     counts,
+    lowEffort,
+    answered,
+    total: questions.length,
   };
 }
 
@@ -150,11 +161,18 @@ function insights(
   result: Pick<AttemptResult, "duration_seconds" | "status" | "blank_count">,
   questions: ReviewQuestion[],
   durationMinutes: number | null,
+  lowEffort: boolean,
 ): Insight[] {
   const out: Insight[] = [];
 
   const blank = questions.filter((q) => !q.answer).length;
-  if (blank > 0) {
+  if (lowEffort) {
+    out.push({
+      tone: "warn",
+      title: `Sebagian besar soal belum dijawab (${blank} dari ${questions.length} kosong)`,
+      text: "Evaluasi ini belum mencerminkan kemampuanmu. Kerjakan ulang tryout sampai selesai agar kelemahan dan kekuatanmu bisa diukur dengan tepat.",
+    });
+  } else if (blank > 0) {
     out.push({
       tone: "warn",
       title: `${blank} soal dibiarkan kosong`,
@@ -183,7 +201,8 @@ function insights(
     );
   }
 
-  if (durationMinutes && result.duration_seconds > 0) {
+  // Waktu tidak bermakna bila tryout ditinggalkan dengan sebagian besar soal kosong.
+  if (durationMinutes && result.duration_seconds > 0 && !lowEffort) {
     const used = result.duration_seconds / (durationMinutes * 60);
     const min = Math.round(result.duration_seconds / 60);
     if (result.status === "expired" || used >= 0.97) {
@@ -227,4 +246,5 @@ export const LEVEL_LABEL: Record<Level, string> = {
   lemah: "Perlu dipelajari ulang",
   sedang: "Hampir dikuasai",
   kuat: "Sudah dikuasai",
+  belum: "Belum dikerjakan",
 };

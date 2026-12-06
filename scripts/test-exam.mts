@@ -135,7 +135,8 @@ console.log("  ✓ splitMath");
   assert.equal(by("TKP:Profesionalisme").level, "sedang");
   assert.equal(ev.priorities[0].key, "TWK:Integritas", "subtes belum lulus dengan poin hilang terbanyak didahulukan");
   assert.ok(!ev.priorities.some((t) => t.level === "kuat"));
-  assert.deepEqual(ev.counts, { lemah: 1, sedang: 2, kuat: 1 });
+  assert.deepEqual(ev.counts, { lemah: 1, sedang: 2, kuat: 1, belum: 0 });
+  assert.equal(ev.lowEffort, false);
   const twk = ev.sections.find((s) => s.subtest === "TWK")!;
   assert.equal(twk.need, 1); // (35 − 30) / 5 poin per soal
   assert.equal(twk.delta, 10);
@@ -146,5 +147,27 @@ console.log("  ✓ splitMath");
   assert.equal(levelOf("TKP", 0.84), "kuat");
   assert.equal(levelOf("TIU", 0.59), "lemah");
   console.log("  ✓ evaluasi belajar");
+
+  // Sesi yang ditinggalkan: sebagian besar kosong → "belum", tanpa prioritas dan tanpa saran waktu.
+  const blankQs = qs.map((x, i) => (i < 12 ? { ...x, answer: null, is_correct: x.subtest === "TKP" ? null : false, points: 0, doubtful: false } : x));
+  const ev2 = evaluate(
+    {
+      sections: [sec("TWK", 0, 45, 35, 9), sec("TIU", 0, 15, 10, 3), sec("TKP", 12, 15, 10, 3)],
+      score_total: 12,
+      duration_seconds: 6000,
+      status: "expired",
+      blank_count: 12,
+    },
+    blankQs,
+    { durationMinutes: 100 },
+  );
+  assert.equal(ev2.lowEffort, true);
+  assert.equal(ev2.answered, 3);
+  assert.equal(ev2.topics.find((t) => t.key === "TWK:Integritas")!.level, "belum");
+  assert.equal(ev2.counts.belum, 3);
+  assert.ok(ev2.priorities.every((t) => t.level !== "belum"));
+  assert.ok(ev2.insights[0].title.startsWith("Sebagian besar soal belum dijawab"));
+  assert.ok(!ev2.insights.some((x) => x.title.startsWith("Waktu habis")));
+  console.log("  ✓ evaluasi sesi yang sebagian besar kosong");
 }
 console.log("\nSemua uji klien ujian lulus.");

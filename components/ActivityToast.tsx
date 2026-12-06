@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 export interface Activity {
-  recent: { title: string; at: string }[];
+  recent: { name: string | null; title: string; at: string }[];
   week_users: number;
 }
 
@@ -17,7 +17,7 @@ function ago(iso: string): string {
   return h < 24 ? `${h} jam lalu` : `${Math.round(h / 24)} hari lalu`;
 }
 
-/** Notifikasi kiri bawah dari aktivitas tryout sungguhan (anonim). Setiap data tampil sekali. */
+/** Notifikasi kiri bawah dari aktivitas tryout sungguhan (nama disingkat, mis. "Budi S."). Setiap data tampil sekali. */
 export function ActivityToast({ activity }: { activity: Activity }) {
   const [current, setCurrent] = useState<{ text: string; sub?: string } | null>(null);
   const [visible, setVisible] = useState(false);
@@ -25,7 +25,7 @@ export function ActivityToast({ activity }: { activity: Activity }) {
 
   useEffect(() => {
     const items: { text: string; sub?: string }[] = activity.recent.map((r) => ({
-      text: `Seorang peserta baru saja menyelesaikan ${r.title}`,
+      text: `${r.name ?? "Seorang peserta"} baru saja menyelesaikan ${r.title}`,
       sub: ago(r.at),
     }));
     if (activity.week_users >= 5) {

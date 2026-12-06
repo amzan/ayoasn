@@ -793,13 +793,15 @@ await test("admin_list_orders: semua transaksi + email pembeli, hanya admin", as
 });
 
 console.log("\nAktivitas terbaru (beranda)");
-await test("public_recent_activity: anonim, tanpa identitas, tanpa admin", async () => {
+await test("public_recent_activity: nama disingkat, tanpa email/ID, tanpa admin", async () => {
   const r = await asAnon((tx) => tx.query(`select public.public_recent_activity() as r`)).then((x) => x.rows[0].r);
   assert.ok(Array.isArray(r.recent));
   assert.ok(r.recent.length > 0, "percobaan peserta yang selesai harus muncul");
-  assert.deepEqual(Object.keys(r.recent[0]).sort(), ["at", "title"]);
+  assert.deepEqual(Object.keys(r.recent[0]).sort(), ["at", "name", "title"]);
+  const names = new Set(r.recent.map((x) => x.name));
+  assert.ok(names.has("Budi S."), `nama harus disingkat, dapat ${[...names]}`);
   const json = JSON.stringify(r);
-  assert.ok(![U1, U2, ADMIN, "budi", "citra"].some((s) => json.toLowerCase().includes(s.toLowerCase())));
+  assert.ok(![U1, U2, ADMIN, "santoso", "example.test", "admin satu"].some((s) => json.toLowerCase().includes(s.toLowerCase())));
   assert.ok(r.week_users >= 1);
 });
 

@@ -21,7 +21,10 @@ export default async function ImportPage() {
           Template berisi satu contoh soal untuk tiap subtes dan sheet <em>Petunjuk</em>. Untuk TWK/TIU isi kolom{" "}
           <code className="rounded bg-slate-100 px-1">kunci</code> (A–E); untuk TKP isi{" "}
           <code className="rounded bg-slate-100 px-1">bobot_a</code> … <code className="rounded bg-slate-100 px-1">bobot_e</code>{" "}
-          (1–5, minimal satu bernilai 5).
+          (1–5, minimal satu bernilai 5). Gambar PNG/JPG boleh ditempel langsung di sel{" "}
+          <code className="rounded bg-slate-100 px-1">gambar</code> (soal) atau{" "}
+          <code className="rounded bg-slate-100 px-1">gambar_a</code> … <code className="rounded bg-slate-100 px-1">gambar_e</code>{" "}
+          (opsi) pada file Excel, maks. 2 MB per gambar.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <a href="/admin/import/template?format=xlsx" className={buttonClass.secondary} download>

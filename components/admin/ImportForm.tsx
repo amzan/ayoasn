@@ -34,7 +34,7 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
         if (!res.ok) setError(res.error);
         else setPreview(res.data ?? null);
       } catch {
-        setError("Gagal mengunggah file. Periksa koneksi (maks. 5 MB) lalu coba lagi.");
+        setError("Gagal mengunggah file. Periksa koneksi (maks. 20 MB) lalu coba lagi.");
       }
     });
   }
@@ -68,7 +68,7 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
             check();
           }}
         >
-          <Field label="File soal (.xlsx atau .csv, maks. 5 MB)" htmlFor="import-file">
+          <Field label="File soal (.xlsx maks. 20 MB termasuk gambar, atau .csv maks. 5 MB)" htmlFor="import-file">
             <input
               ref={fileRef}
               id="import-file"
@@ -111,7 +111,8 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
         <Notice tone="success">
           {done.inserted} soal berhasil diimpor
           {done.attached > 0 && ` dan dipasang ke paket`}
-          {done.topics_created > 0 && `, ${done.topics_created} sub-materi baru dibuat`}.{" "}
+          {done.topics_created > 0 && `, ${done.topics_created} sub-materi baru dibuat`}
+          {(done.images ?? 0) > 0 && `, ${done.images} gambar diunggah`}.{" "}
           <Link href="/admin/soal" className="font-semibold underline">
             Lihat bank soal
           </Link>
@@ -134,6 +135,7 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
               <p className="text-sm text-slate-600">
                 {preview.valid} dari {preview.total} baris siap diimpor · TWK {preview.counts.TWK} · TIU {preview.counts.TIU} · TKP{" "}
                 {preview.counts.TKP}
+                {preview.images > 0 && ` · ${preview.images} gambar dari file`}
               </p>
             </div>
             {preview.errors.length === 0 && (

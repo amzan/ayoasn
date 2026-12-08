@@ -54,14 +54,18 @@ const GUIDE: [string, string][] = [
   ["subtes", "Wajib. TWK, TIU, atau TKP."],
   ["topik", "Opsional. Nama sub-materi; dibuat otomatis bila belum ada."],
   ["soal", "Wajib. Teks soal. Rumus boleh ditulis di antara tanda $ … $."],
-  ["gambar", "Opsional. URL gambar soal (https://…)."],
+  ["gambar", "Opsional. Gambar soal: tempel gambar PNG/JPG langsung di sel ini (Excel), atau tulis URL gambar (https://…)."],
   ["opsi_a … opsi_e", "Minimal opsi A dan B. Opsi harus berurutan (A, B, C, …) tanpa lompatan."],
+  ["gambar_a … gambar_e", "Opsional. Gambar untuk opsi A–E: tempel gambar PNG/JPG di sel atau tulis URL. Opsi boleh berupa gambar saja (teks opsi dikosongkan)."],
   ["kunci", "Wajib untuk TWK/TIU: huruf opsi yang benar (A–E). Kosongkan untuk TKP."],
   ["bobot_a … bobot_e", "Wajib untuk TKP: nilai 1–5 untuk tiap opsi, minimal satu opsi bernilai 5. Kosongkan untuk TWK/TIU."],
   ["pembahasan", "Opsional, tetapi sangat disarankan. Ditampilkan setelah ujian selesai."],
   ["", ""],
   ["Catatan", "Jika ada satu baris yang salah, tidak ada soal yang disimpan. Perbaiki baris yang ditandai lalu unggah lagi."],
-  ["", "Maksimal 1.000 soal dan 5 MB per file. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
+  ["", "Maksimal 1.000 soal per file; .xlsx maks. 20 MB (termasuk gambar), .csv maks. 5 MB. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
+  ["Gambar", "Gambar bisa ditempel (Ctrl+V), lewat Insert → Pictures → Place in Cell, atau Place over Cells. Letakkan pojok kiri atas gambar di dalam sel tujuan pada baris soal yang sama."],
+  ["", "Satu gambar per sel, format PNG atau JPG (GIF/WEBP juga diterima), maks. 2 MB per gambar. Gambar di kolom soal dianggap gambar soal; gambar di kolom opsi_a dianggap gambar opsi A, dst."],
+  ["", "Gambar hanya terbaca dari file .xlsx. Untuk CSV, isi kolom gambar dengan URL."],
 ];
 
 export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
@@ -72,7 +76,7 @@ export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
   sheet.columns = TEMPLATE_COLUMNS.map((key) => ({
     header: key,
     key,
-    width: key === "soal" || key === "pembahasan" ? 60 : key.startsWith("opsi") ? 28 : key === "topik" ? 24 : 10,
+    width: key === "soal" || key === "pembahasan" ? 60 : key.startsWith("opsi") ? 28 : key === "topik" ? 24 : key.startsWith("gambar") ? 16 : 10,
   }));
   sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E06AA" } };

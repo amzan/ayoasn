@@ -88,7 +88,7 @@ export function issueMessages(error: z.ZodError): string[] {
 // ---------------------------------------------------------------------------
 
 /** Kolom template beserta alias yang juga diterima. */
-const COLUMN_ALIASES: Record<string, string[]> = {
+export const COLUMN_ALIASES: Record<string, string[]> = {
   subtes: ["subtes", "subtest", "jenis"],
   topik: ["topik", "sub_materi", "submateri", "materi"],
   soal: ["soal", "pertanyaan", "teks_soal"],
@@ -113,6 +113,7 @@ export const TEMPLATE_COLUMNS = [
   "soal",
   "gambar",
   ...OPTION_LABELS.map((l) => `opsi_${l.toLowerCase()}`),
+  ...OPTION_LABELS.map((l) => `gambar_${l.toLowerCase()}`),
   "kunci",
   ...OPTION_LABELS.map((l) => `bobot_${l.toLowerCase()}`),
   "pembahasan",

@@ -6,8 +6,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // Import soal mengunggah file hingga 5 MB lewat Server Action (default 1 MB).
-    serverActions: { bodySizeLimit: "6mb" },
+    // Import soal mengunggah file .xlsx (berisi gambar) hingga 20 MB lewat Server Action (default 1 MB).
+    serverActions: { bodySizeLimit: "21mb" },
   },
   images: {
     remotePatterns: [

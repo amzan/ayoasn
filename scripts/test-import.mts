@@ -2,7 +2,8 @@
 // Node menjalankan TypeScript langsung (type stripping), tanpa build.
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { ImportFileError, readSpreadsheet } from "../lib/admin/import-file.ts";
+import JSZip from "jszip";
+import { EMBEDDED_IMAGE_PREFIX, ImportFileError, readImportFile, readSpreadsheet } from "../lib/admin/import-file.ts";
 import { buildCsvTemplate, buildXlsxTemplate } from "../lib/admin/import-template.ts";
 import { parseImportRecords, questionSchema } from "../lib/admin/question-input.ts";
 import { slugify } from "../lib/admin/slug.ts";
@@ -76,6 +77,97 @@ await test("xlsx: sheet bernama Soal diprioritaskan, rich text & angka dibaca se
   assert.deepEqual(parsed.errors, []);
   assert.equal(parsed.rows[0].body, "Hasil 2 + 3");
   assert.equal(parsed.rows[0].options[0].body, "5");
+});
+
+console.log("\nGambar di dalam .xlsx");
+// PNG 1×1 piksel.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+const xlsxBuf = async (wb: ExcelJS.Workbook) => bufOf(new Uint8Array(await wb.xlsx.writeBuffer()));
+function imageWorkbook() {
+  const wb = new ExcelJS.Workbook();
+  const s = wb.addWorksheet("Soal");
+  s.addRow(["subtes", "soal", "gambar", "opsi_a", "opsi_b", "gambar_b", "kunci"]);
+  s.addRow(["TIU", "Gambar mana yang benar?", "", "Teks A", "", "", "B"]);
+  s.addRow(["TWK", "Tanpa gambar", "", "a", "b", "", "A"]);
+  return { wb, s };
+}
+await test("xlsx: gambar mengambang di kolom gambar & gambar_x dipetakan ke soal & opsi", async () => {
+  const { wb, s } = imageWorkbook();
+  const id = wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: "png" });
+  s.addImage(id, { tl: { col: 2.2, row: 1.3 }, ext: { width: 20, height: 20 } }); // C2 → gambar
+  s.addImage(id, { tl: { col: 5, row: 1 }, ext: { width: 20, height: 20 } }); // F2 → gambar_b
+  const { records, images } = await readImportFile(await xlsxBuf(wb), "x.xlsx");
+  const parsed = parseImportRecords(records);
+  assert.deepEqual(parsed.errors, []);
+  const q = parsed.rows[0];
+  assert.ok(q.image_url?.startsWith(EMBEDDED_IMAGE_PREFIX));
+  assert.equal(q.options[1].body, "");
+  assert.ok(q.options[1].image_url?.startsWith(EMBEDDED_IMAGE_PREFIX), "opsi B cukup berupa gambar");
+  assert.equal(q.options[0].image_url, null);
+  assert.equal(images.get(q.image_url!)?.ext, "png");
+  assert.equal(parsed.rows[1].image_url, null);
+});
+await test("xlsx: gambar di kolom opsi_a menjadi gambar opsi A; dua gambar di satu sel ditolak", async () => {
+  const { wb, s } = imageWorkbook();
+  s.getCell("E2").value = "B";
+  const id = wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: "png" });
+  s.addImage(id, { tl: { col: 3, row: 1 }, ext: { width: 20, height: 20 } }); // D2 → gambar_a
+  const parsed = parseImportRecords(await readSpreadsheet(await xlsxBuf(wb), "x.xlsx"));
+  assert.deepEqual(parsed.errors, []);
+  assert.ok(parsed.rows[0].options[0].image_url?.startsWith(EMBEDDED_IMAGE_PREFIX));
+  s.addImage(id, { tl: { col: 3.5, row: 1 }, ext: { width: 20, height: 20 } });
+  await assert.rejects(readSpreadsheet(await xlsxBuf(wb), "x.xlsx"), /Baris 2: kolom gambar_a berisi lebih dari satu gambar/);
+});
+await test("xlsx: gambar bukan PNG/JPG ditolak", async () => {
+  const { wb, s } = imageWorkbook();
+  const id = wb.addImage({ buffer: Buffer.from("bukan gambar") as unknown as ExcelJS.Buffer, extension: "png" });
+  s.addImage(id, { tl: { col: 2, row: 1 }, ext: { width: 20, height: 20 } });
+  await assert.rejects(readSpreadsheet(await xlsxBuf(wb), "x.xlsx"), /Baris 2: format gambar harus PNG atau JPG/);
+});
+await test('xlsx: gambar "Place in Cell" (Excel 365, richData) terbaca', async () => {
+  const { wb } = imageWorkbook();
+  const zip = await JSZip.loadAsync(await xlsxBuf(wb));
+  const sheetPath = "xl/worksheets/sheet1.xml";
+  let sheetXml = await zip.file(sheetPath)!.async("string");
+  const cellRe = (ref: string) => new RegExp(`<c r="${ref}"[^>]*?(/>|>[\\s\\S]*?</c>)`);
+  sheetXml = sheetXml.replace(cellRe("C2"), '<c r="C2" t="e" vm="1"><v>#VALUE!</v></c>');
+  sheetXml = sheetXml.replace(cellRe("F2"), '<c r="F2" t="e" vm="2"><v>#VALUE!</v></c>');
+  assert.match(sheetXml, /vm="2"/);
+  zip.file(sheetPath, sheetXml);
+  const ext = '<extLst><ext uri="{3e2802c4-a4d2-4d8b-9148-e3be6c30e623}"><xlrd:rvb i="I"/></ext></extLst>';
+  zip.file(
+    "xl/metadata.xml",
+    `<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xlrd="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"><metadataTypes count="1"><metadataType name="XLRICHVALUE" minSupportedVersion="120000"/></metadataTypes><futureMetadata name="XLRICHVALUE" count="2"><bk>${ext.replace("I", "0")}</bk><bk>${ext.replace("I", "1")}</bk></futureMetadata><valueMetadata count="2"><bk><rc t="1" v="0"/></bk><bk><rc t="1" v="1"/></bk></valueMetadata></metadata>`,
+  );
+  zip.file(
+    "xl/richData/rdrichvaluestructure.xml",
+    `<rvStructures xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="1"><s t="_localImage"><k n="_rvRel:LocalImageIdentifier" t="i"/><k n="CalcOrigin" t="i"/></s></rvStructures>`,
+  );
+  zip.file(
+    "xl/richData/rdrichvalue.xml",
+    `<rvData xmlns="http://schemas.microsoft.com/office/spreadsheetml/2017/richdata" count="2"><rv s="0"><v>0</v><v>5</v></rv><rv s="0"><v>1</v><v>5</v></rv></rvData>`,
+  );
+  zip.file(
+    "xl/richData/richValueRel.xml",
+    `<richValueRels xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><rel r:id="rId1"/><rel r:id="rId2"/></richValueRels>`,
+  );
+  zip.file(
+    "xl/richData/_rels/richValueRel.xml.rels",
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.jpeg"/></Relationships>`,
+  );
+  zip.file("xl/media/image1.png", PNG);
+  zip.file("xl/media/image2.jpeg", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
+  const { records, images } = await readImportFile(bufOf(await zip.generateAsync({ type: "uint8array" })), "x.xlsx");
+  const parsed = parseImportRecords(records);
+  assert.deepEqual(parsed.errors, []);
+  const q = parsed.rows[0];
+  assert.equal(images.get(q.image_url!)?.ext, "png");
+  assert.equal(q.options[1].body, "");
+  assert.equal(images.get(q.options[1].image_url!)?.ext, "jpg");
+  assert.equal(images.size, 2);
 });
 
 console.log("\nValidasi per baris");

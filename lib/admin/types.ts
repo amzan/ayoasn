@@ -71,6 +71,8 @@ export interface AdminStats {
 }
 
 export interface ImportPreview {
+  /** Jumlah gambar dari dalam file Excel yang akan diunggah. */
+  images: number;
   total: number;
   valid: number;
   counts: Record<Subtest, number>;
@@ -83,4 +85,5 @@ export interface ImportCommitResult {
   inserted: number;
   attached: number;
   topics_created: number;
+  images?: number;
 }

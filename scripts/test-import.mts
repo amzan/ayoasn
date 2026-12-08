@@ -121,6 +121,47 @@ await test("xlsx: gambar di kolom opsi_a menjadi gambar opsi A; dua gambar di sa
   s.addImage(id, { tl: { col: 3.5, row: 1 }, ext: { width: 20, height: 20 } });
   await assert.rejects(readSpreadsheet(await xlsxBuf(wb), "x.xlsx"), /Baris 2: kolom gambar_a berisi lebih dari satu gambar/);
 });
+await test("xlsx: gambar buatan openpyxl (XML tanpa prefix xdr:, path absolut) terbaca", async () => {
+  const { wb, s } = imageWorkbook();
+  s.getCell("E2").value = "B";
+  const id = wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: "png" });
+  s.addImage(id, { tl: { col: 2, row: 1 }, ext: { width: 20, height: 20 } }); // C2 → gambar
+  const zip = await JSZip.loadAsync(await xlsxBuf(wb));
+  const drawing = Object.keys(zip.files).find((p) => /^xl\/drawings\/drawing\d+\.xml$/.test(p))!;
+  const xml = await zip.file(drawing)!.async("string");
+  zip.file(drawing, xml.replace(/<(\/?)xdr:/g, "<$1").replace(/xmlns:xdr=/, "xmlns="));
+  const relsPath = drawing.replace("drawings/", "drawings/_rels/") + ".rels";
+  zip.file(relsPath, (await zip.file(relsPath)!.async("string")).replace(/Target="\.\.\/media\//g, 'Target="/xl/media/'));
+  const parsed = parseImportRecords(await readSpreadsheet(bufOf(await zip.generateAsync({ type: "uint8array" })), "x.xlsx"));
+  assert.deepEqual(parsed.errors, []);
+  assert.ok(parsed.rows[0].image_url?.startsWith(EMBEDDED_IMAGE_PREFIX));
+});
+await test("xlsx: gambar WPS Office (=DISPIMG) terbaca", async () => {
+  const { wb, s } = imageWorkbook();
+  s.getCell("E2").value = "B";
+  const zip = await JSZip.loadAsync(await xlsxBuf(wb));
+  const sheetPath = "xl/worksheets/sheet1.xml";
+  const sheetXml = (await zip.file(sheetPath)!.async("string")).replace(
+    /<c r="D2"[^>]*?(\/>|>[\s\S]*?<\/c>)/,
+    '<c r="D2" t="str"><f>_xlfn.DISPIMG(&quot;ID_ABC123&quot;,1)</f><v>=DISPIMG("ID_ABC123",1)</v></c>',
+  );
+  assert.match(sheetXml, /DISPIMG/);
+  zip.file(sheetPath, sheetXml);
+  zip.file(
+    "xl/cellimages.xml",
+    `<etc:cellImages xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:etc="http://www.wps.cn/officeDocument/2017/etCustomData"><etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="ID_ABC123" descr=""/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic></etc:cellImage></etc:cellImages>`,
+  );
+  zip.file(
+    "xl/_rels/cellimages.xml.rels",
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>`,
+  );
+  zip.file("xl/media/image1.png", PNG);
+  const parsed = parseImportRecords(await readSpreadsheet(bufOf(await zip.generateAsync({ type: "uint8array" })), "x.xlsx"));
+  assert.deepEqual(parsed.errors, []);
+  const a = parsed.rows[0].options[0];
+  assert.equal(a.body, "", "isi rumus DISPIMG tidak boleh jadi teks opsi");
+  assert.ok(a.image_url?.startsWith(EMBEDDED_IMAGE_PREFIX), "gambar di kolom opsi_a → gambar opsi A");
+});
 await test("xlsx: gambar bukan PNG/JPG ditolak", async () => {
   const { wb, s } = imageWorkbook();
   const id = wb.addImage({ buffer: Buffer.from("bukan gambar") as unknown as ExcelJS.Buffer, extension: "png" });

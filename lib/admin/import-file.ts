@@ -1,9 +1,15 @@
 // Membaca file Excel (.xlsx) atau CSV menjadi baris data. Hanya dipakai di server.
 //
-// Gambar di dalam .xlsx ikut dibaca, baik yang mengambang di atas sel (Insert → Picture →
-// Place over Cells) maupun yang ditempatkan di dalam sel (Place in Cell, Excel 365).
+// Gambar di dalam .xlsx ikut dibaca:
+//  - gambar mengambang di atas sel (Insert → Picture → Place over Cells, tempel biasa,
+//    juga file buatan openpyxl/Google Sheets/LibreOffice),
+//  - gambar di dalam sel (Place in Cell, Excel 365),
+//  - gambar di dalam sel WPS Office (rumus =DISPIMG(...)).
 // Sel tujuannya diisi token EMBEDDED_IMAGE_PREFIX + kunci; gambar asli dikembalikan di
 // `images` dan baru diunggah ke Storage saat soal disimpan.
+//
+// Bagian gambar dibaca langsung dari XML (bukan lewat ExcelJS): ExcelJS hanya mengenali
+// XML gambar berprefix `xdr:` dan gagal membuka seluruh file bila ditulis aplikasi lain.
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import Papa from "papaparse";
@@ -58,15 +64,35 @@ export async function readSpreadsheet(data: ArrayBuffer, filename: string): Prom
   return (await readImportFile(data, filename)).records;
 }
 
+const UNREADABLE = "File Excel tidak bisa dibaca. Pastikan formatnya .xlsx (bukan .xls lama).";
+
 async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(data);
+  } catch {
+    throw new ImportFileError(UNREADABLE);
+  }
+  const sheets = await listSheets(zip);
+  // Pakai sheet bernama "Soal" bila ada, selain itu sheet pertama.
+  const target = sheets.find((s) => s.name === "Soal") ?? sheets[0];
+  if (!target) throw new ImportFileError("File Excel tidak memiliki sheet.");
+
+  const placed = await readImages(zip, target.path);
+
+  // ExcelJS cukup membaca isi sel: buang gambar (drawing) beserta referensinya.
+  for (const s of sheets) {
+    const xml = await zip.file(s.path)?.async("string");
+    if (xml) zip.file(s.path, xml.replace(/<(?:\w+:)?drawing\b[^>]*\/>/g, ""));
+  }
+  zip.remove("xl/drawings");
   const workbook = new ExcelJS.Workbook();
   try {
-    await workbook.xlsx.load(data);
+    await workbook.xlsx.load(await zip.generateAsync({ type: "arraybuffer" }));
   } catch {
-    throw new ImportFileError("File Excel tidak bisa dibaca. Pastikan formatnya .xlsx (bukan .xls lama).");
+    throw new ImportFileError(UNREADABLE);
   }
-  // Pakai sheet bernama "Soal" bila ada, selain itu sheet pertama.
-  const sheet = workbook.getWorksheet("Soal") ?? workbook.worksheets[0];
+  const sheet = workbook.getWorksheet(target.name) ?? workbook.worksheets[0];
   if (!sheet) throw new ImportFileError("File Excel tidak memiliki sheet.");
 
   let headers: string[] | null = null;
@@ -89,16 +115,6 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
   if (!headers) throw new ImportFileError("Sheet kosong.");
   const headerList: string[] = headers;
 
-  // --- Gambar ---------------------------------------------------------------
-  const placed: { row: number; col: number; key: string; media: Uint8Array }[] = [];
-  for (const img of sheet.getImages()) {
-    const tl = img.range.tl;
-    const media = workbook.getImage(Number(img.imageId));
-    if (!media?.buffer) continue;
-    placed.push({ row: Math.floor(tl.nativeRow) + 1, col: Math.floor(tl.nativeCol) + 1, key: `f${img.imageId}`, media: media.buffer as unknown as Uint8Array });
-  }
-  placed.push(...(await readInCellImages(data, sheet.name)));
-
   const images = new Map<string, EmbeddedImage>();
   for (const p of placed.sort((a, b) => a.row - b.row || a.col - b.col)) {
     if (p.row <= 1) continue; // gambar di baris header diabaikan
@@ -107,12 +123,15 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
     const type = sniffImage(p.media);
     if (!type) throw new ImportFileError(`${where}: format gambar harus PNG atau JPG (juga GIF/WEBP).`);
 
-    const column = imageColumn(headerList, headerList[p.col - 1] ?? "");
+    const sourceHeader = headerList[p.col - 1] ?? "";
+    const column = imageColumn(headerList, sourceHeader);
     let record = byRow.get(p.row);
     if (!record) {
       record = { row: p.row, values: {} };
       byRow.set(p.row, record);
     }
+    // Gambar di dalam sel: isi sel itu sendiri (#VALUE! / rumus DISPIMG) bukan data.
+    if (p.inCell && sourceHeader) record.values[sourceHeader] = "";
     const existing = record.values[column];
     if (typeof existing === "string" && existing.trim() !== "") {
       throw new ImportFileError(
@@ -155,95 +174,151 @@ function sniffImage(b: Uint8Array): Omit<EmbeddedImage, "data"> | null {
 }
 
 // ---------------------------------------------------------------------------
-// Gambar "Place in Cell" (Excel 365). ExcelJS belum mendukungnya, jadi dibaca
-// langsung dari XML: sel (vm) → metadata.xml → richData → media.
+// Pembacaan XML di dalam .xlsx. Nama elemen/atribut boleh berprefix apa saja
+// (xdr:, a:, r:, …) atau tanpa prefix sama sekali.
 // ---------------------------------------------------------------------------
-const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
-const tags = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<${name}\\b[^>]*?/?>`, "g"))].map((m) => m[0]);
+const NS = "(?:[\\w.-]+:)?";
+const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${NS}${name}="([^"]*)"`))?.[1];
+const tags = (xml: string, name: string) => [...xml.matchAll(new RegExp(`<${NS}${name}\\b[^>]*?/?>`, "g"))].map((m) => m[0]);
 const blocks = (xml: string, name: string) =>
-  [...xml.matchAll(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`, "g"))].map((m) => ({ open: m[0], body: m[1] }));
+  [...xml.matchAll(new RegExp(`(<${NS}${name}\\b[^>]*>)([\\s\\S]*?)</${NS}${name}>`, "g"))].map((m) => ({
+    open: m[1],
+    body: m[2],
+  }));
 const unescapeXml = (s: string) =>
   s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 function resolvePath(baseDir: string, target: string): string {
   if (target.startsWith("/")) return target.slice(1);
-  const parts = `${baseDir}/${target}`.split("/");
   const out: string[] = [];
-  for (const p of parts) {
+  for (const p of `${baseDir}/${target}`.split("/")) {
     if (p === "..") out.pop();
     else if (p && p !== ".") out.push(p);
   }
   return out.join("/");
 }
 
-function relTargets(relsXml: string): Map<string, string> {
-  return new Map(tags(relsXml, "Relationship").map((t) => [attr(t, "Id") ?? "", unescapeXml(attr(t, "Target") ?? "")]));
+const dirOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+const relsPathOf = (path: string) => `${dirOf(path)}/_rels/${path.slice(path.lastIndexOf("/") + 1)}.rels`;
+
+async function readText(zip: JSZip, path: string): Promise<string> {
+  return (await zip.file(path)?.async("string")) ?? "";
+}
+
+/** Relasi dari file `path`: Id → { type, path absolut di dalam zip }. */
+async function readRels(zip: JSZip, path: string): Promise<Map<string, { type: string; path: string }>> {
+  const xml = await readText(zip, relsPathOf(path));
+  return new Map(
+    tags(xml, "Relationship").map((t) => [
+      attr(t, "Id") ?? "",
+      { type: attr(t, "Type") ?? "", path: resolvePath(dirOf(path), unescapeXml(attr(t, "Target") ?? "")) },
+    ]),
+  );
+}
+
+async function listSheets(zip: JSZip): Promise<{ name: string; path: string }[]> {
+  const workbookXml = await readText(zip, "xl/workbook.xml");
+  if (!workbookXml) throw new ImportFileError(UNREADABLE);
+  const rels = await readRels(zip, "xl/workbook.xml");
+  return tags(workbookXml, "sheet")
+    .map((t) => ({ name: unescapeXml(attr(t, "name") ?? ""), path: rels.get(attr(t, "id") ?? "")?.path ?? "" }))
+    .filter((s) => s.path && zip.file(s.path));
 }
 
 function decodeCellRef(ref: string): { row: number; col: number } | null {
-  const m = ref.match(/^([A-Z]+)(\d+)$/);
+  const m = ref.match(/^\$?([A-Z]+)\$?(\d+)$/);
   if (!m) return null;
   let col = 0;
   for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
   return { row: Number(m[2]), col };
 }
 
-async function readInCellImages(
-  data: ArrayBuffer,
-  sheetName: string,
-): Promise<{ row: number; col: number; key: string; media: Uint8Array }[]> {
-  try {
-    const zip = await JSZip.loadAsync(data);
-    const text = async (p: string) => (await zip.file(p)?.async("string")) ?? "";
-    const richValues = await text("xl/richData/rdrichvalue.xml");
-    if (!richValues) return [];
+interface PlacedImage {
+  row: number;
+  col: number;
+  key: string;
+  media: Uint8Array;
+  /** true = gambar berada di dalam sel (bukan mengambang). */
+  inCell: boolean;
+}
 
-    // Lokasi XML sheet yang dipakai.
-    const sheetTag = tags(await text("xl/workbook.xml"), "sheet").find((t) => unescapeXml(attr(t, "name") ?? "") === sheetName);
-    const sheetRid = sheetTag?.match(/\s[\w]+:id="([^"]*)"/)?.[1];
-    const sheetTarget = sheetRid && relTargets(await text("xl/_rels/workbook.xml.rels")).get(sheetRid);
-    if (!sheetTarget) return [];
-    const sheetXml = await text(resolvePath("xl", sheetTarget));
+const mediaKey = (path: string) => path.replace(/[^a-z0-9]+/gi, "-");
 
-    // vm (1-based) → indeks rich value.
-    const metadata = await text("xl/metadata.xml");
+async function readImages(zip: JSZip, sheetPath: string): Promise<PlacedImage[]> {
+  const sheetXml = await readText(zip, sheetPath);
+  const cells = [...sheetXml.matchAll(new RegExp(`<${NS}c\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${NS}c>)`, "g"))].map((m) => ({
+    open: m[1],
+    body: m[2] ?? "",
+  }));
+  const out: PlacedImage[] = [];
+  const load = async (path: string, row: number, col: number, inCell: boolean) => {
+    const media = await zip.file(path)?.async("uint8array");
+    if (media) out.push({ row, col, key: mediaKey(path), media, inCell });
+  };
+
+  // 1) Gambar mengambang (drawing).
+  for (const rel of (await readRels(zip, sheetPath)).values()) {
+    if (!rel.type.endsWith("/drawing")) continue;
+    const drawingXml = await readText(zip, rel.path);
+    const drawingRels = await readRels(zip, rel.path);
+    const anchors = [...blocks(drawingXml, "twoCellAnchor"), ...blocks(drawingXml, "oneCellAnchor")];
+    for (const a of anchors) {
+      const from = blocks(a.body, "from")[0]?.body ?? "";
+      const col = Number(blocks(from, "col")[0]?.body);
+      const row = Number(blocks(from, "row")[0]?.body);
+      if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
+      for (const blip of tags(a.body, "blip")) {
+        const target = drawingRels.get(attr(blip, "embed") ?? "");
+        if (target) await load(target.path, row + 1, col + 1, false);
+      }
+    }
+  }
+
+  // 2) Excel 365 "Place in Cell": sel (vm) → metadata.xml → richData → media.
+  const richValues = await readText(zip, "xl/richData/rdrichvalue.xml");
+  if (richValues) {
+    const metadata = await readText(zip, "xl/metadata.xml");
     const valueMeta = blocks(metadata, "valueMetadata")[0]?.body ?? "";
     const rcIndex = blocks(valueMeta, "bk").map((b) => Number(attr(tags(b.body, "rc")[0] ?? "", "v")));
     const future = blocks(metadata, "futureMetadata").find((b) => attr(b.open, "name") === "XLRICHVALUE")?.body ?? "";
-    const rvIndex = blocks(future, "bk").map((b) => Number(attr(tags(b.body, "xlrd:rvb")[0] ?? "", "i")));
-
-    // Rich value → indeks relasi gambar.
-    const structures = blocks(await text("xl/richData/rdrichvaluestructure.xml"), "s").map((s) =>
+    const rvIndex = blocks(future, "bk").map((b) => Number(attr(tags(b.body, "rvb")[0] ?? "", "i")));
+    const structures = blocks(await readText(zip, "xl/richData/rdrichvaluestructure.xml"), "s").map((s) =>
       tags(s.body, "k").map((k) => attr(k, "n")),
     );
-    const values = blocks(richValues, "rv").map((rv) => {
-      const keys = structures[Number(attr(rv.open, "s"))] ?? [];
-      const pos = keys.indexOf("_rvRel:LocalImageIdentifier");
-      const vs = blocks(rv.body, "v").map((v) => v.body);
-      return pos >= 0 ? Number(vs[pos]) : NaN;
+    const imageRef = blocks(richValues, "rv").map((rv) => {
+      const pos = (structures[Number(attr(rv.open, "s"))] ?? []).indexOf("_rvRel:LocalImageIdentifier");
+      return pos >= 0 ? Number(blocks(rv.body, "v")[pos]?.body) : NaN;
     });
-
-    // Relasi → file media.
-    const relIds = tags(await text("xl/richData/richValueRel.xml"), "rel").map((t) => t.match(/\s[\w]+:id="([^"]*)"/)?.[1] ?? "");
-    const relMap = relTargets(await text("xl/richData/_rels/richValueRel.xml.rels"));
-
-    const out: { row: number; col: number; key: string; media: Uint8Array }[] = [];
-    for (const c of tags(sheetXml, "c")) {
-      const vm = Number(attr(c, "vm"));
-      const pos = decodeCellRef(attr(c, "r") ?? "");
+    const relIds = tags(await readText(zip, "xl/richData/richValueRel.xml"), "rel").map((t) => attr(t, "id") ?? "");
+    const relMap = await readRels(zip, "xl/richData/richValueRel.xml");
+    for (const c of cells) {
+      const vm = Number(attr(c.open, "vm"));
+      const pos = decodeCellRef(attr(c.open, "r") ?? "");
       if (!vm || !pos) continue;
-      const rv = rvIndex[rcIndex[vm - 1]];
-      const target = relMap.get(relIds[values[rv]]);
-      if (!target) continue;
-      const path = resolvePath("xl/richData", target);
-      const media = await zip.file(path)?.async("uint8array");
-      if (media) out.push({ ...pos, key: `c${path.replace(/[^a-z0-9]+/gi, "-")}`, media });
+      const target = relMap.get(relIds[imageRef[rvIndex[rcIndex[vm - 1]]]]);
+      if (target) await load(target.path, pos.row, pos.col, true);
     }
-    return out;
-  } catch {
-    // Struktur tak dikenal: abaikan, sel tetap terbaca seperti biasa (kosong).
-    return [];
   }
+
+  // 3) WPS Office: =DISPIMG("ID_…", 1) → xl/cellimages.xml.
+  const cellImagesXml = await readText(zip, "xl/cellimages.xml");
+  if (cellImagesXml) {
+    const rels = await readRels(zip, "xl/cellimages.xml");
+    const byName = new Map<string, string>();
+    for (const pic of blocks(cellImagesXml, "pic")) {
+      const name = attr(tags(pic.body, "cNvPr")[0] ?? "", "name");
+      const target = rels.get(attr(tags(pic.body, "blip")[0] ?? "", "embed") ?? "");
+      if (name && target) byName.set(name, target.path);
+    }
+    for (const c of cells) {
+      const id = unescapeXml(c.body).match(/DISPIMG\(\s*"([^"]+)"/)?.[1];
+      const pos = decodeCellRef(attr(c.open, "r") ?? "");
+      const path = id && byName.get(id);
+      if (path && pos) await load(path, pos.row, pos.col, true);
+    }
+  }
+
+  return out;
 }
 
 function cellText(cell: ExcelJS.Cell): string {

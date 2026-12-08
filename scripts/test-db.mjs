@@ -932,5 +932,50 @@ await test("admin_list_affiliates & admin_list_payouts: hanya admin", async () =
   await expectError(rpc(U1, "admin_list_payouts"), /FORBIDDEN/);
 });
 
+console.log("\nPembayaran manual & notifikasi");
+const notifs = (uid) =>
+  asUser(uid, (tx) => tx.query(`select title, href, read_at from public.notifications order by created_at, title`)).then((r) => r.rows);
+await test("confirm_payment → admin_approve_order membuka akses; notifikasi tiap langkah", async () => {
+  const before = (await notifs(U1)).length;
+  const o = await rpc(U1, "create_order", { p_package_id: FOR_SALE });
+  await expectError(rpc(U2, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+  await rpc(U1, "confirm_payment", { p_order_id: o.id });
+  await rpc(U1, "confirm_payment", { p_order_id: o.id }); // klik ganda: tanpa notifikasi ganda
+  const r = await rpc(ADMIN, "admin_list_orders");
+  assert.equal(r.orders[0].id, o.id, "yang menunggu verifikasi harus paling atas");
+  assert.equal(r.orders[0].awaiting, true);
+  assert.ok(r.awaiting >= 1);
+  await expectError(rpc(U1, "admin_approve_order", { p_order_id: o.id }), /FORBIDDEN/);
+  assert.equal(await rpc(U1, "can_access_package", { p_package_id: FOR_SALE }), false);
+  await rpc(ADMIN, "admin_approve_order", { p_order_id: o.id });
+  assert.equal(await rpc(U1, "can_access_package", { p_package_id: FOR_SALE }), true);
+  const n = (await notifs(U1)).slice(before);
+  assert.deepEqual(n.map((x) => x.title).sort(), [
+    "Konfirmasi pembayaran diterima", "Pembayaran berhasil diverifikasi", "Pesanan dibuat",
+  ]);
+  assert.ok(n.every((x) => x.href === `/bayar/${o.id}`));
+  assert.equal((await notifs(U2)).filter((x) => x.href === `/bayar/${o.id}`).length, 0, "notifikasi bocor ke peserta lain");
+  await expectError(rpc(U1, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+});
+await test("admin_reject_order: hanya pending; order ditolak tetap bisa diverifikasi belakangan", async () => {
+  const o = await rpc(U1, "create_order", { p_bundle_id: BUNDLE });
+  await rpc(ADMIN, "admin_reject_order", { p_order_id: o.id });
+  await expectError(rpc(ADMIN, "admin_reject_order", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+  await expectError(rpc(U1, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+  assert.ok((await notifs(U1)).some((x) => x.title === "Pembayaran belum kami terima"));
+  assert.notEqual((await rpc(U1, "create_order", { p_bundle_id: BUNDLE })).id, o.id, "order ditolak dipakai ulang");
+  await rpc(ADMIN, "admin_approve_order", { p_order_id: o.id });
+  assert.equal(await rpc(U1, "can_access_package", { p_package_id: LATER }), true);
+});
+await test("notifikasi: peserta tidak bisa menulis; mark_notifications_read hanya miliknya", async () => {
+  await expectError(
+    asUser(U1, (tx) => tx.query(`insert into public.notifications (user_id, title, body) values ($1, 'x', 'y')`, [U1])),
+    /permission denied/,
+  );
+  await rpc(U1, "mark_notifications_read");
+  assert.ok((await notifs(U1)).every((x) => x.read_at));
+  assert.ok((await notifs(U2)).some((x) => !x.read_at), "notifikasi peserta lain ikut ditandai dibaca");
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

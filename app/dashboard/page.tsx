@@ -58,7 +58,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
     supabase
       .from("orders")
-      .select("id, amount, status, created_at, package:packages(title), bundle:bundles(title)")
+      .select("id, amount, status, created_at, confirmed_at, package:packages(title), bundle:bundles(title)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(20),
@@ -69,8 +69,9 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const orders = (orderData ?? []) as unknown as {
     id: string;
     amount: number;
-    status: "pending" | "paid";
+    status: "pending" | "paid" | "rejected";
     created_at: string;
+    confirmed_at: string | null;
     package: { title: string } | null;
     bundle: { title: string } | null;
   }[];
@@ -305,6 +306,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
                 <span className="font-semibold tabular-nums">{rupiah(o.amount)}</span>
                 {o.status === "paid" ? (
                   <span className="text-xs font-semibold text-emerald-700">Lunas</span>
+                ) : o.status === "rejected" ? (
+                  <span className="text-xs font-semibold text-red-700">Dibatalkan</span>
+                ) : o.confirmed_at ? (
+                  <Link href={`/bayar/${o.id}`} className="text-xs font-semibold text-amber-700 hover:underline">
+                    Menunggu verifikasi
+                  </Link>
                 ) : (
                   <Link href={`/bayar/${o.id}`} className="text-xs font-semibold text-brand-600 hover:underline">
                     Menunggu · Bayar

@@ -1,15 +1,13 @@
-// Pembelian paket: bundel "Paket TryOut" dan mode uji coba pembayaran.
+// Pembelian paket: bundel "Paket TryOut" dan pembayaran QRIS (verifikasi manual oleh admin).
 import type { createClient } from "@/lib/supabase/server";
 
 /** Bundel bawaan (lihat migrasi 20261205000010_bundles.sql). */
 export const BUNDLE_ID = "30000000-0000-4000-8000-000000000001";
 export const BUNDLE_FALLBACK_PRICE = 49000;
 
-/**
- * Uji coba: halaman bayar menampilkan QRIS fiktif + tombol "simulasikan pembayaran" yang langsung
- * melunasi order. Matikan (PAYMENT_TRIAL=false) sebelum menerima pembayaran sungguhan.
- */
-export const PAYMENT_TRIAL = process.env.PAYMENT_TRIAL !== "false";
+/** Gambar QRIS statis: bundel memakai QR Rp49.000, paket eceran memakai QR Rp12.000. */
+export const qrisImage = (order: { bundle_id: string | null }) =>
+  order.bundle_id ? "/images/pembayaran/qris-49ribu.jpeg" : "/images/pembayaran/qris-12ribu.jpeg";
 
 export const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 

@@ -6,6 +6,8 @@ const MESSAGES: Record<string, string> = {
   PREMIUM_REQUIRED: "Paket ini khusus Premium. Beli paket ini dulu untuk mengerjakannya.",
   NOT_FOR_SALE: "Paket ini tidak dijual.",
   ALREADY_OWNED: "Anda sudah memiliki paket ini.",
+  ORDER_NOT_FOUND: "Pesanan tidak ditemukan.",
+  ORDER_NOT_PENDING: "Pesanan ini sudah diproses.",
   PAYMENT_UNAVAILABLE: "Pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.",
   PACKAGE_INCOMPLETE: "Paket ini belum siap dikerjakan (jumlah soal belum lengkap).",
   ATTEMPT_NOT_FOUND: "Data ujian tidak ditemukan.",

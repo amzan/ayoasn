@@ -1,0 +1,25 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { fail, forbidden, getAdminClient } from "@/lib/admin/server";
+import type { ActionResult } from "@/lib/admin/types";
+
+/** Pembayaran sudah dicek di mutasi QRIS: lunasi order dan buka akses paket. */
+export async function approveOrder(orderId: string): Promise<ActionResult> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  const { error } = await admin.supabase.rpc("admin_approve_order", { p_order_id: orderId });
+  if (error) return fail(error);
+  refresh();
+  return { ok: true };
+}
+
+/** Pembayaran tidak ditemukan: batalkan order (peserta mendapat notifikasi). */
+export async function rejectOrder(orderId: string): Promise<ActionResult> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  const { error } = await admin.supabase.rpc("admin_reject_order", { p_order_id: orderId });
+  if (error) return fail(error);
+  refresh();
+  return { ok: true };
+}

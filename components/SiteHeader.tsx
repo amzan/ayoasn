@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { MobileMenu } from "@/components/MobileMenu";
+import { createClient } from "@/lib/supabase/server";
 
 const NAV_LINKS = [
   { href: "/kisi-kisi", label: "Kisi-kisi" },
@@ -30,7 +31,11 @@ export function SiteHeader() {
           </Suspense>
         </nav>
 
-        {/* HP: semua menu di balik tombol burger */}
+        {/* HP: lonceng notifikasi + semua menu di balik tombol burger */}
+        <div className="flex items-center gap-1 sm:hidden">
+          <Suspense>
+            <MobileBell />
+          </Suspense>
         <MobileMenu>
           <nav aria-label="Menu" className="flex flex-col text-base font-medium">
             <Suspense fallback={<div className="mb-2 h-12 animate-pulse rounded-lg bg-slate-100" />}>
@@ -46,6 +51,7 @@ export function SiteHeader() {
             </Suspense>
           </nav>
         </MobileMenu>
+        </div>
       </div>
     </header>
   );
@@ -81,12 +87,51 @@ async function UserMenu() {
           Admin
         </Link>
       )}
+      <NotificationBell />
       <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-slate-700 hover:bg-slate-100">
         <Avatar user={user} />
         <span className="max-w-32 truncate">{user.name}</span>
       </Link>
     </>
   );
+}
+
+/** Jumlah notifikasi belum dibaca (RLS: hanya milik sendiri). */
+async function unreadCount(): Promise<number> {
+  const supabase = await createClient();
+  const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  return count ?? 0;
+}
+
+async function NotificationBell() {
+  const n = await unreadCount();
+  return (
+    <Link
+      href="/notifikasi"
+      aria-label={n ? `Notifikasi, ${n} belum dibaca` : "Notifikasi"}
+      className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="size-5" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0" />
+      </svg>
+      {n > 0 && (
+        <span className="absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] leading-4 font-bold text-white">
+          {n > 9 ? "9+" : n}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+async function MobileBell() {
+  return (await getSessionUser()) ? <NotificationBell /> : null;
+}
+
+async function UnreadBadge() {
+  const n = await unreadCount();
+  return n > 0 ? (
+    <span className="rounded-full bg-red-600 px-2 text-xs leading-5 font-bold text-white">{n > 9 ? "9+" : n}</span>
+  ) : null;
 }
 
 async function MobileUserMenu() {
@@ -115,6 +160,10 @@ async function MobileUserMenu() {
       <div className="flex flex-col">
         <Link href="/dashboard" className={mobileLink}>
           Dashboard
+        </Link>
+        <Link href="/notifikasi" className={`${mobileLink} flex items-center justify-between`}>
+          Notifikasi
+          <UnreadBadge />
         </Link>
         <Link href="/dashboard/affiliate" className={mobileLink}>
           Affiliate

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -6,10 +7,9 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
-import { PAYMENT_TRIAL, rupiah } from "@/lib/payments";
-import { qrisSvg } from "@/lib/qris";
+import { qrisImage, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { simulatePayment } from "../actions";
+import { confirmPayment } from "../actions";
 
 export const metadata: Metadata = { title: "Pembayaran", robots: { index: false, follow: false } };
 
@@ -45,18 +45,21 @@ async function Payment({
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("id, amount, status, created_at, paid_at, package:packages(title), bundle:bundles(title)")
+    .select("id, amount, status, created_at, paid_at, confirmed_at, bundle_id, package:packages(title), bundle:bundles(title)")
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
   const order = data as unknown as {
     id: string;
     amount: number;
-    status: "pending" | "paid";
+    status: "pending" | "paid" | "rejected";
     paid_at: string | null;
+    confirmed_at: string | null;
+    bundle_id: string | null;
     package: { title: string } | null;
     bundle: { title: string } | null;
   };
+  const orderNo = order.id.slice(0, 8).toUpperCase();
   const item = order.bundle ? `${order.bundle.title} ${rupiah(order.amount)}` : (order.package?.title ?? "Paket tryout");
 
   if (order.status === "paid") {
@@ -74,33 +77,71 @@ async function Payment({
     );
   }
 
-  const svg = await qrisSvg(order);
+  if (order.status === "rejected") {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <p className="mx-auto grid size-12 place-items-center rounded-full bg-red-100 text-2xl text-red-700">!</p>
+        <h1 className="mt-4 text-xl font-bold">Pembayaran belum kami terima</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Pembayaran untuk {item} (No. order {orderNo}) tidak ditemukan sehingga pesanan dibatalkan. Bila kamu sudah
+          membayar, hubungi admin dengan menyertakan bukti transfer dan nomor order ini.
+        </p>
+        <Link href="/dashboard" className="mt-6 block rounded-lg bg-brand-600 py-2.5 font-semibold text-white hover:bg-brand-700">
+          Kembali ke dashboard
+        </Link>
+      </div>
+    );
+  }
+
+  if (order.confirmed_at) {
+    const deadline = new Date(new Date(order.confirmed_at).getTime() + 86_400_000);
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <p className="mx-auto grid size-12 place-items-center rounded-full bg-amber-100 text-2xl text-amber-700">⏳</p>
+        <h1 className="mt-4 text-xl font-bold">Menunggu verifikasi admin</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Konfirmasi pembayaran {item} sebesar {rupiah(order.amount)} sudah kami terima. Admin akan memeriksa
+          pembayaranmu dan membuka akses paling lambat <strong>{fmt(deadline)} WIB</strong>.
+        </p>
+        <p className="mt-2 text-xs text-slate-500">No. order {orderNo} · Kamu akan menerima notifikasi setelah diverifikasi.</p>
+        <Link href="/notifikasi" className="mt-6 block rounded-lg bg-brand-600 py-2.5 font-semibold text-white hover:bg-brand-700">
+          Lihat notifikasi
+        </Link>
+        <Link href="/dashboard" className="mt-3 block text-sm font-medium text-brand-600 hover:underline">
+          Kembali ke dashboard
+        </Link>
+      </div>
+    );
+  }
+
+  const qr = qrisImage(order);
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      {PAYMENT_TRIAL && (
-        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-center text-xs font-semibold text-amber-800">
-          UJI COBA: QRIS ini belum terhubung ke pembayaran sungguhan.
-        </p>
-      )}
       <p className="text-sm text-slate-500">Pembayaran untuk</p>
       <h1 className="text-lg font-bold">{item}</h1>
       <p className="mt-3 text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(order.amount)}</p>
 
       <div className="mt-5 rounded-xl border border-slate-200 p-4">
         <p className="mb-2 text-center text-sm font-bold tracking-widest text-slate-700">QRIS</p>
-        <div
-          role="img"
-          aria-label={`Kode QRIS sebesar ${rupiah(order.amount)}`}
-          className="mx-auto w-full max-w-64 [&>svg]:h-auto [&>svg]:w-full"
-          dangerouslySetInnerHTML={{ __html: svg }}
+        <Image
+          src={qr}
+          alt={`Kode QRIS sebesar ${rupiah(order.amount)}`}
+          width={900}
+          height={900}
+          priority
+          className="mx-auto h-auto w-full max-w-64"
         />
-        <p className="mt-2 text-center text-xs text-slate-500">AYOASN UJICOBA · No. order {order.id.slice(0, 8).toUpperCase()}</p>
+        <p className="mt-2 text-center text-xs text-slate-500">No. order {orderNo}</p>
+        <a href={qr} download className="mt-1 block text-center text-xs font-medium text-brand-600 hover:underline">
+          Unduh gambar QRIS
+        </a>
       </div>
 
       <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
         <li>Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS.</li>
-        <li>Pindai kode di atas, pastikan nominalnya {rupiah(order.amount)}.</li>
-        <li>Setelah membayar, paket langsung aktif di akunmu.</li>
+        <li>Pindai kode di atas (atau unggah gambarnya), pastikan nominalnya {rupiah(order.amount)}.</li>
+        <li>Setelah membayar, tekan tombol <strong>Konfirmasi pembayaran</strong> di bawah.</li>
+        <li>Admin memverifikasi dan membuka akses paket paling lambat 1×24 jam.</li>
       </ol>
 
       {typeof error === "string" && (
@@ -109,16 +150,15 @@ async function Payment({
         </p>
       )}
 
-      {PAYMENT_TRIAL && (
-        <form action={simulatePayment.bind(null, order.id)} className="mt-6">
-          <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
-            Simulasikan pembayaran berhasil
-          </button>
-        </form>
-      )}
-      <Link href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">
-        Cek status pembayaran
-      </Link>
+      <form action={confirmPayment.bind(null, order.id)} className="mt-6">
+        <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
+          Konfirmasi pembayaran
+        </button>
+      </form>
+      <p className="mt-2 text-center text-xs text-slate-500">Tekan hanya setelah pembayaran berhasil.</p>
     </div>
   );
 }
+
+const fmt = (d: Date) =>
+  new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(d);

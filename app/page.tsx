@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { BUNDLE_FALLBACK_PRICE, getBundle, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { buyBundle, buyPackage } from "./bayar/actions";
+import { startExam } from "./ujian/actions";
 
 const FEATURES = [
   { title: "Seperti CAT sungguhan", body: "Timer dari server, panel nomor soal, tanda ragu-ragu, dan simpan otomatis setiap jawaban." },
@@ -163,6 +164,11 @@ export default function HomePage() {
           <Suspense fallback={<div className="mt-6 h-32 animate-pulse rounded-2xl bg-white" />}>
             <Packages />
           </Suspense>
+          <h3 id="latihan" className="mt-12 scroll-mt-16 text-lg font-bold">Latihan Materi</h3>
+          <p className="mt-1 text-sm text-slate-600">Latihan per materi tanpa timer, lengkap dengan pembahasan. Masuk dulu untuk mengerjakan.</p>
+          <Suspense fallback={<div className="mt-6 h-32 animate-pulse rounded-2xl bg-white" />}>
+            <PracticePackages />
+          </Suspense>
         </section>
 
         <section className="bg-brand-50/60">
@@ -261,6 +267,51 @@ async function Plans() {
         )}
       </div>
     </div>
+  );
+}
+
+async function PracticePackages() {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("packages")
+    .select("id, title, description, is_premium, package_sections(subtest, question_count)")
+    .eq("is_published", true)
+    .eq("is_practice", true)
+    .order("created_at", { ascending: true });
+  const practice = (data ?? []) as {
+    id: string;
+    title: string;
+    description: string | null;
+    is_premium: boolean;
+    package_sections: { subtest: string; question_count: number }[];
+  }[];
+
+  if (practice.length === 0) return <p className="mt-6 text-sm text-slate-500">Latihan segera hadir.</p>;
+
+  return (
+    <ul className="mt-6 grid gap-4 sm:grid-cols-3">
+      {practice.map((p) => (
+        <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <span className="self-start rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">
+            {p.package_sections.map((x) => x.subtest).join(" · ")}
+          </span>
+          <h4 className="mt-2 font-semibold">{p.title}</h4>
+          {p.description && <p className="mt-1 flex-1 text-sm text-slate-600">{p.description}</p>}
+          <p className="mt-3 text-xs text-slate-500">
+            {p.package_sections.reduce((n, x) => n + x.question_count, 0)} soal · tanpa timer
+            {p.is_premium ? " · Premium" : " · Gratis"}
+          </p>
+          <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-auto pt-4">
+            <button
+              type="submit"
+              className="w-full rounded-lg border border-brand-600 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+            >
+              Mulai latihan
+            </button>
+          </form>
+        </li>
+      ))}
+    </ul>
   );
 }
 

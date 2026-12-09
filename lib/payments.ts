@@ -7,7 +7,7 @@ export const BUNDLE_FALLBACK_PRICE = 49000;
 
 /** Gambar QRIS statis: bundel memakai QR Rp49.000, paket eceran memakai QR Rp12.000. */
 export const qrisImage = (order: { bundle_id: string | null }) =>
-  order.bundle_id ? "/images/pembayaran/qris-49ribu.jpeg" : "/images/pembayaran/qris-12ribu.jpeg";
+  order.bundle_id ? "/images/pembayaran/qris-tryout-49000.jpeg" : "/images/pembayaran/qris-premium-12000.jpeg";
 
 export const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 

@@ -228,8 +228,8 @@ Uji lokal (opsional): `docker build --secret id=build_env,src=.env.local -t ayoa
 
 ## Pembayaran QRIS (verifikasi manual)
 
-Saat ini pembayaran memakai QRIS statis: `public/images/pembayaran/qris-49ribu.jpeg` untuk bundel (Rp49.000) dan
-`qris-12ribu.jpeg` untuk paket eceran (Rp12.000; samakan **Harga** paket premium dengan nominal ini). Alur:
+Saat ini pembayaran memakai QRIS statis: `public/images/pembayaran/qris-tryout-49000.jpeg` untuk bundel (Rp49.000) dan
+`qris-premium-12000.jpeg` untuk paket eceran (Rp12.000; samakan **Harga** paket premium dengan nominal ini). Alur:
 `create_order` → peserta memindai QR dan membayar → menekan **Konfirmasi pembayaran** (`confirm_payment`) →
 admin mencocokkan mutasi di **Admin → Transaksi** lalu **Verifikasi** (`admin_approve_order` → `fulfill_order`,
 akses aktif selamanya) atau **Tolak** (`admin_reject_order`). Janji ke peserta: akses dibuka paling lambat 1×24 jam

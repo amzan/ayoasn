@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { SITE_URL } from "@/lib/env";
 import "./globals.css";
 
@@ -26,6 +28,10 @@ export const metadata: Metadata = {
     description: "Tryout CAT SKD CPNS & Sekolah Kedinasan: TWK, TIU, TKP dengan pembahasan dan peringkat.",
   },
   twitter: { card: "summary_large_image" },
+  // PWA (manifest: app/manifest.ts). iOS memakai apple-touch-icon & mode layar penuh ini.
+  applicationName: "AyoASN",
+  appleWebApp: { capable: true, title: "AyoASN", statusBarStyle: "default" },
+  icons: { apple: "/pwa/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -37,7 +43,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${jakarta.variable} h-full`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        <Suspense>
+          <InstallPrompt />
+        </Suspense>
+      </body>
     </html>
   );
 }

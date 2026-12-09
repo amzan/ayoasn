@@ -9,6 +9,18 @@ const nextConfig: NextConfig = {
     // Import soal mengunggah file .xlsx (berisi gambar) hingga 20 MB lewat Server Action (default 1 MB).
     serverActions: { bodySizeLimit: "21mb" },
   },
+  // Service worker PWA: selalu ambil versi terbaru agar pembaruan langsung terpasang.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+        ],
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       // Foto profil Google

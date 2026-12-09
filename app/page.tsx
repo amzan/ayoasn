@@ -315,6 +315,8 @@ async function PracticePackages() {
   );
 }
 
+const HOME_TRYOUTS = 6;
+
 async function Packages() {
   const supabase = await createClient();
   const { data } = await supabase
@@ -337,8 +339,9 @@ async function Packages() {
   if (packages.length === 0) return <p className="mt-6 text-sm text-slate-500">Paket segera hadir.</p>;
 
   return (
+    <>
     <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {packages.map((p) => (
+      {packages.slice(0, HOME_TRYOUTS).map((p) => (
         <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <h3 className="font-semibold">
@@ -377,5 +380,11 @@ async function Packages() {
         </li>
       ))}
     </ul>
+    {packages.length > HOME_TRYOUTS && (
+      <Link href="/dashboard/katalog" className="mt-4 inline-block text-sm font-semibold text-brand-600 hover:underline">
+        Lihat semua {packages.length} paket di Katalog Tryout →
+      </Link>
+    )}
+    </>
   );
 }

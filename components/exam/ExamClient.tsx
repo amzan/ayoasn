@@ -20,7 +20,16 @@ function formatClock(ms: number) {
   return `${h > 0 ? `${h}:` : ""}${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-export function ExamClient({ payload, rendered }: { payload: ExamPayload; rendered: RenderedQuestion[] }) {
+export function ExamClient({
+  payload,
+  rendered,
+  practice = false,
+}: {
+  payload: ExamPayload;
+  rendered: RenderedQuestion[];
+  /** Latihan Materi: tanpa timer & tanpa lock-down. */
+  practice?: boolean;
+}) {
   const router = useRouter();
   const { attempt, sections, questions } = payload;
   const resultHref = `/hasil/${attempt.id}`;
@@ -36,7 +45,7 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
   const [submitError, setSubmitError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const finishing = useRef(false);
-  const lock = useLockdown(attempt.id);
+  const lock = useLockdown(attempt.id, !practice);
 
   // Selisih jam server - jam perangkat; waktu tersisa selalu dihitung dari jam server.
   const offset = useRef(0);
@@ -167,15 +176,19 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
               Lock-down{lock.violations > 0 && <span className="rounded bg-red-500 px-1">{lock.violations}</span>}
             </span>
           )}
-          <div
-            role="timer"
-            aria-label="Sisa waktu"
-            className={`rounded-lg px-3 py-1 font-mono text-lg font-bold tabular-nums ${
-              low ? "animate-pulse bg-red-500" : "bg-white/15"
-            }`}
-          >
-            {remaining === null ? "--:--" : formatClock(remaining)}
-          </div>
+          {practice ? (
+            <span className="rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold">Latihan · tanpa timer</span>
+          ) : (
+            <div
+              role="timer"
+              aria-label="Sisa waktu"
+              className={`rounded-lg px-3 py-1 font-mono text-lg font-bold tabular-nums ${
+                low ? "animate-pulse bg-red-500" : "bg-white/15"
+              }`}
+            >
+              {remaining === null ? "--:--" : formatClock(remaining)}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setPanelOpen((v) => !v)}

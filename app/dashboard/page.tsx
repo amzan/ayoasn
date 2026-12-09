@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EvaluationSummary, type LatestAttempt } from "@/components/exam/EvaluationSummary";
+import { TryoutCard } from "@/components/TryoutCard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
@@ -9,10 +10,13 @@ import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
 import { getBundle, rupiah } from "@/lib/payments";
-import { buyBundle, buyPackage } from "../bayar/actions";
+import { buyBundle } from "../bayar/actions";
 import { startExam } from "../ujian/actions";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: true } };
+
+/** Jumlah paket tryout terbaru di dashboard; sisanya di Katalog Tryout. */
+const DASHBOARD_TRYOUTS = 6;
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
@@ -37,7 +41,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle] = await Promise.all([
     supabase
       .from("packages")
-      .select("id, slug, title, is_premium, price, duration_minutes, package_sections(question_count)")
+      .select("id, slug, title, is_premium, is_practice, price, duration_minutes, package_sections(subtest, question_count)")
       .eq("is_published", true)
       .order("created_at", { ascending: false }),
     supabase
@@ -47,7 +51,9 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .eq("user_id", user.id),
     supabase
       .from("attempts")
-      .select("id, status, started_at, submitted_at, score_total, blank_count, section_results, passed, package:packages(title)")
+      .select(
+        "id, package_id, status, started_at, submitted_at, score_total, blank_count, section_results, passed, package:packages(title, is_practice)",
+      )
       .neq("status", "in_progress")
       .eq("user_id", user.id)
       .order("submitted_at", { ascending: false }),
@@ -76,17 +82,30 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     bundle: { title: string } | null;
   }[];
   const ownsBundle = bundle !== null && orders.some((o) => o.bundle && o.status === "paid");
-  const packages = (pkgs ?? []) as {
+  const allPackages = (pkgs ?? []) as {
     id: string;
     slug: string;
     title: string;
     is_premium: boolean;
+    is_practice: boolean;
     price: number | null;
     duration_minutes: number;
-    package_sections: { question_count: number }[];
+    package_sections: { subtest: string; question_count: number }[];
   }[];
+  const packages = allPackages.filter((p) => !p.is_practice);
+  const practice = allPackages
+    .filter((p) => p.is_practice)
+    .sort((a, b) => (a.package_sections[0]?.subtest ?? "").localeCompare(b.package_sections[0]?.subtest ?? ""));
   const running = (open ?? []) as unknown as { id: string; package: { title: string } }[];
-  const history = (done ?? []) as unknown as (LatestAttempt & { passed: boolean })[];
+  const finished = (done ?? []) as unknown as (LatestAttempt & {
+    passed: boolean;
+    package_id: string;
+    package: { title: string; is_practice: boolean };
+  })[];
+  // Statistik & riwayat hanya untuk tryout; hasil latihan tampil di kartu Latihan Materi.
+  const history = finished.filter((h) => !h.package.is_practice);
+  const lastPractice = new Map<string, (typeof finished)[number]>();
+  for (const h of finished) if (h.package.is_practice && !lastPractice.has(h.package_id)) lastPractice.set(h.package_id, h);
   const best = Math.max(0, ...history.map((h) => h.score_total));
   const stats = [
     { label: "Tryout selesai", value: history.length },
@@ -214,54 +233,64 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         )}
         {packages.length === 0 && <p className="text-sm text-slate-500">Belum ada paket yang terbit.</p>}
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {packages.map((p) => (
-            <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <Link href={`/tryout/${p.slug}`} className="font-semibold hover:text-brand-600 hover:underline">
-                {p.title}
-              </Link>
-              <p className="mt-1 text-xs text-slate-500">
-                {p.package_sections.reduce((n, s) => n + s.question_count, 0)} soal · {p.duration_minutes} menit ·{" "}
-                {p.is_premium ? (locked(p) && p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
-              </p>
-              {locked(p) ? (
-                <div className="mt-4 space-y-2">
-                  {p.price ? (
-                    <form action={buyPackage.bind(null, p.id)}>
-                      <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300">
-                        Beli {rupiah(p.price)} (QRIS)
-                      </button>
-                    </form>
-                  ) : null}
-                  {bundle?.packageIds.has(p.id) ? (
-                    <form action={buyBundle}>
-                      <button
-                        type="submit"
-                        className={`w-full rounded-lg py-2 text-sm font-semibold ${
-                          p.price ? "border border-brand-600 text-brand-700 hover:bg-brand-50" : "bg-accent-400 text-brand-900 hover:bg-accent-300"
-                        }`}
-                      >
-                        {p.price ? "Atau" : "Buka dengan"} {bundle.title} {rupiah(bundle.price)}
-                      </button>
-                    </form>
-                  ) : null}
-                  {!p.price && !bundle?.packageIds.has(p.id) && (
-                    <p className="rounded-lg bg-slate-100 py-2 text-center text-sm text-slate-500">Hubungi admin untuk akses</p>
-                  )}
-                </div>
-              ) : (
-                <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-4">
-                  <button type="submit" className="w-full rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white">
-                    Mulai tryout
-                  </button>
-                </form>
-              )}
-              <Link href={`/peringkat/${p.id}`} className="mt-2 text-center text-xs font-medium text-brand-600 hover:underline">
-                Lihat peringkat
-              </Link>
-            </li>
+          {packages.slice(0, DASHBOARD_TRYOUTS).map((p) => (
+            <TryoutCard key={p.id} p={p} locked={locked(p)} bundle={bundle} back="/dashboard" />
           ))}
         </ul>
+        {packages.length > 0 && (
+          <Link
+            href="/dashboard/katalog"
+            className="mt-3 block rounded-xl border border-brand-200 bg-white py-2.5 text-center text-sm font-semibold text-brand-700 hover:bg-brand-50"
+          >
+            {packages.length > DASHBOARD_TRYOUTS
+              ? `Lihat semua ${packages.length} paket di Katalog Tryout →`
+              : "Buka Katalog Tryout →"}
+          </Link>
+        )}
       </section>
+
+      {practice.length > 0 && (
+        <section>
+          <h2 className="font-semibold">Latihan Materi</h2>
+          <p className="mb-3 text-xs text-slate-500">Latihan per materi tanpa timer dan tanpa lock-down, lengkap dengan pembahasan.</p>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {practice.map((p) => {
+              const subtest = p.package_sections.map((x) => x.subtest).join(" · ");
+              const count = p.package_sections.reduce((n, x) => n + x.question_count, 0);
+              const last = lastPractice.get(p.id);
+              return (
+                <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <span className="self-start rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">{subtest}</span>
+                  <p className="mt-2 font-semibold">{p.title}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {count} soal · tanpa timer{p.is_premium ? " · Premium" : ""}
+                  </p>
+                  {last && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Terakhir: skor <b className="tabular-nums text-slate-700">{last.score_total}</b> ·{" "}
+                      <Link href={`/hasil/${last.id}/pembahasan`} className="text-brand-600 hover:underline">
+                        Pembahasan
+                      </Link>
+                    </p>
+                  )}
+                  {locked(p) ? (
+                    <p className="mt-4 rounded-lg bg-slate-100 py-2 text-center text-sm text-slate-500">Khusus Premium</p>
+                  ) : (
+                    <form action={startExam.bind(null, p.id, "/dashboard")} className="mt-auto pt-4">
+                      <button
+                        type="submit"
+                        className="w-full rounded-lg border border-brand-600 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                      >
+                        {last ? "Latihan lagi" : "Mulai latihan"}
+                      </button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-3 font-semibold">Riwayat tryout</h2>

@@ -22,8 +22,8 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
   return (
     <>
       <PageHeader
-        title="Paket Tryout"
-        description="Atur komposisi subtes, ambang batas, pengacakan, akses premium, dan soal tiap paket."
+        title="Paket Tryout & Latihan"
+        description="Atur komposisi subtes, ambang batas, pengacakan, akses premium, dan soal tiap paket. Paket Latihan Materi tampil di dashboard peserta tanpa timer & lock-down."
         actions={
           <Link href="/admin/paket/baru" className={buttonClass.primary}>
             + Paket baru
@@ -49,11 +49,12 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
                     <Link href={`/admin/paket/${p.id}`} className="font-semibold text-slate-900 hover:text-brand-600">
                       {p.title}
                     </Link>
+                    {p.is_practice && <Badge tone="accent">Latihan Materi</Badge>}
                     {p.is_published ? <Badge tone="green">Terbit</Badge> : <Badge>Draf</Badge>}
                     {p.is_premium ? <Badge tone="accent">Premium</Badge> : <Badge tone="brand">Gratis</Badge>}
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    {p.category.name} · {DIFFICULTY_LABEL[p.difficulty]} · {p.duration_minutes} menit ·{" "}
+                    {p.category.name} · {DIFFICULTY_LABEL[p.difficulty]} · {p.is_practice ? "tanpa timer" : `${p.duration_minutes} menit`} ·{" "}
                     {p.attempts.toLocaleString("id-ID")} percobaan
                   </p>
                   <div className="mt-3">

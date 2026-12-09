@@ -45,7 +45,8 @@ async function enterFullscreen() {
   }
 }
 
-export function useLockdown(attemptId: string) {
+/** enabled = false (Latihan Materi): tanpa dialog & tanpa lock-down. */
+export function useLockdown(attemptId: string, enabled = true) {
   // null = belum dibaca dari localStorage (render server / sebelum hydrate).
   const [choice, setChoice] = useState<LockdownChoice | null>(null);
   const [violations, setViolations] = useState(0);
@@ -54,7 +55,7 @@ export function useLockdown(attemptId: string) {
   const lastViolation = useRef(0);
 
   useEffect(() => {
-    const s = read(attemptId);
+    const s = enabled ? read(attemptId) : { on: false, violations: 0 };
     const restore = () => {
       setChoice(s ? (s.on ? "on" : "off") : "unset");
       setViolations(s?.violations ?? 0);
@@ -62,7 +63,7 @@ export function useLockdown(attemptId: string) {
       if (s?.on && fullscreenSupported()) setAway(true);
     };
     restore();
-  }, [attemptId]);
+  }, [attemptId, enabled]);
 
   const choose = useCallback(
     async (on: boolean) => {

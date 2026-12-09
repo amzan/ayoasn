@@ -270,6 +270,7 @@ async function Packages() {
     .from("packages")
     .select("id, slug, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
     .eq("is_published", true)
+    .eq("is_practice", false)
     .order("created_at", { ascending: false });
   const packages = (data ?? []) as {
     id: string;

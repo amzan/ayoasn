@@ -161,6 +161,9 @@ async function MobileUserMenu() {
         <Link href="/dashboard" className={mobileLink}>
           Dashboard
         </Link>
+        <Link href="/dashboard/katalog" className={mobileLink}>
+          Katalog Tryout
+        </Link>
         <Link href="/notifikasi" className={`${mobileLink} flex items-center justify-between`}>
           Notifikasi
           <UnreadBadge />

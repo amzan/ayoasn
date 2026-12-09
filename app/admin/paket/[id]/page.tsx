@@ -23,7 +23,7 @@ export default async function EditPackagePage({ params }: PageProps<"/admin/pake
     supabase
       .from("packages")
       .select(
-        "id, category_id, title, slug, description, difficulty, duration_minutes, is_premium, price, shuffle_questions, shuffle_options, passing_total, is_published, package_sections(subtest, sort_order, question_count, passing_grade, correct_points)",
+        "id, category_id, title, slug, description, difficulty, duration_minutes, is_premium, price, shuffle_questions, shuffle_options, passing_total, is_published, is_practice, package_sections(subtest, sort_order, question_count, passing_grade, correct_points)",
       )
       .eq("id", id)
       .maybeSingle(),

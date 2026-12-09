@@ -24,6 +24,7 @@ export interface AdminPackageSummary {
   is_premium: boolean;
   price: number | null;
   is_published: boolean;
+  is_practice: boolean;
   updated_at: string;
   sections: SectionStatus[];
   attempts: number;

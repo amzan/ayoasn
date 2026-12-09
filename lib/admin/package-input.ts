@@ -45,6 +45,8 @@ export const packageSchema = z
     shuffle_options: z.boolean(),
     passing_total: z.number().int().min(0).nullable(),
     is_published: z.boolean(),
+    /** Latihan Materi: tanpa timer & lock-down, tidak tampil di katalog tryout. */
+    is_practice: z.boolean().default(false),
     sections: z.array(sectionSchema).min(1, "Aktifkan minimal satu subtes.").max(3),
   })
   .superRefine((p, ctx) => {

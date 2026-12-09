@@ -49,7 +49,7 @@ async function Evaluation({ params }: { params: PageProps<"/hasil/[id]/evaluasi"
 
   // Percobaan sebelumnya pada paket yang sama, untuk melihat kemajuan.
   const [{ data: pkg }, { data: prev }] = await Promise.all([
-    supabase.from("packages").select("duration_minutes").eq("id", result.package.id).maybeSingle(),
+    supabase.from("packages").select("duration_minutes, is_practice").eq("id", result.package.id).maybeSingle(),
     own.data
       ? supabase
           .from("attempts")
@@ -68,7 +68,9 @@ async function Evaluation({ params }: { params: PageProps<"/hasil/[id]/evaluasi"
     ? { score_total: prev.score_total ?? 0, sections: prev.section_results as PreviousAttempt["sections"] }
     : null;
 
-  const evaluation = evaluate(result, questions, { durationMinutes: pkg?.duration_minutes ?? null, previous });
+  const practice = pkg?.is_practice ?? false;
+  // Latihan tanpa timer: analisis pemakaian waktu tidak berlaku.
+  const evaluation = evaluate(result, questions, { durationMinutes: practice ? null : (pkg?.duration_minutes ?? null), previous });
 
   return (
     <EvaluationDashboard
@@ -79,6 +81,7 @@ async function Evaluation({ params }: { params: PageProps<"/hasil/[id]/evaluasi"
       scoreTotal={result.score_total}
       maxTotal={result.sections.reduce((n, s) => n + s.max_score, 0)}
       passed={result.passed}
+      practice={practice}
       evaluation={evaluation}
     />
   );

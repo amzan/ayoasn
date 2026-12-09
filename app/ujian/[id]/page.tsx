@@ -35,9 +35,11 @@ async function Exam({ params }: { params: PageProps<"/ujian/[id]">["params"] }) 
   const payload = data as ExamPayload;
   if (payload.attempt.status !== "in_progress") redirect(`/hasil/${id}`);
 
+  const { data: pkg } = await supabase.from("packages").select("is_practice").eq("id", payload.attempt.package.id).maybeSingle();
+
   const rendered = payload.questions.map((q) => ({
     body: <RichText text={q.body} />,
     options: q.options.map((o) => <RichText key={o.id} text={o.body} />),
   }));
-  return <ExamClient payload={payload} rendered={rendered} />;
+  return <ExamClient payload={payload} rendered={rendered} practice={pkg?.is_practice ?? false} />;
 }

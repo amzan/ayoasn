@@ -977,5 +977,47 @@ await test("notifikasi: peserta tidak bisa menulis; mark_notifications_read hany
   assert.ok((await notifs(U2)).some((x) => !x.read_at), "notifikasi peserta lain ikut ditandai dibaca");
 });
 
+console.log("\nLatihan Materi");
+await test("paket latihan awal: 10 soal per subtes dari bank soal, terbit bila cukup", async () => {
+  // Blok pengisian di migrasi dilewati saat migrasi (kategori belum ada); jalankan ulang setelah seed.
+  const sql = readFileSync(join(migrationsDir, "20261210000017_practice_packages.sql"), "utf8");
+  await db.exec(sql.slice(sql.indexOf("do $$")));
+  const { rows } = await db.query(`
+    select p.slug, p.is_practice, p.is_published, ps.subtest, ps.question_count,
+           (select count(*)::int from public.package_questions pq join public.questions q on q.id = pq.question_id
+            where pq.package_id = p.id and q.subtest = ps.subtest) as assigned
+    from public.packages p join public.package_sections ps on ps.package_id = p.id
+    where p.slug like 'latihan-%' order by p.slug`);
+  assert.deepEqual(rows.map((r) => r.slug), ["latihan-tiu", "latihan-tkp", "latihan-twk"]);
+  for (const r of rows) {
+    assert.equal(r.is_practice, true);
+    assert.equal(r.question_count, 10);
+    assert.equal(r.assigned, 10);
+    assert.equal(r.is_published, true);
+  }
+  await db.exec(sql.slice(sql.indexOf("do $$"))); // idempoten
+  const n = await db.query(`select count(*)::int as n from public.packages where slug like 'latihan-%'`);
+  assert.equal(n.rows[0].n, 3);
+});
+await test("latihan tanpa timer: batas waktu 30 hari; tryout biasa tetap sesuai durasi", async () => {
+  const pkg = (await db.query(`select id from public.packages where slug = 'latihan-twk'`)).rows[0].id;
+  const id = await rpc(U2, "start_attempt", { p_package_id: pkg });
+  const { rows } = await db.query(
+    `select extract(epoch from deadline_at - started_at)::int as secs from public.attempts where id = $1`, [id]);
+  assert.ok(rows[0].secs >= 29 * 86400, "batas waktu latihan terlalu pendek");
+  const q = await rpc(U2, "get_attempt_questions", { p_attempt_id: id });
+  assert.equal(q.questions.length, 10);
+  const demo = await rpc(U2, "start_attempt", { p_package_id: DEMO });
+  const d = await db.query(
+    `select extract(epoch from a.deadline_at - a.started_at)::int as secs, p.duration_minutes
+     from public.attempts a join public.packages p on p.id = a.package_id where a.id = $1`, [demo]);
+  assert.equal(d.rows[0].secs, d.rows[0].duration_minutes * 60);
+});
+await test("admin_list_packages menandai paket latihan", async () => {
+  const list = await rpc(ADMIN, "admin_list_packages");
+  assert.ok(list.find((p) => p.slug === "latihan-tkp").is_practice);
+  assert.equal(list.find((p) => p.id === DEMO).is_practice, false);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

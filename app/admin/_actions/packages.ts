@@ -20,6 +20,12 @@ export async function savePackage(id: string | null, input: unknown): Promise<Ac
 
   const { data, error } = await admin.supabase.rpc("admin_save_package", { p_id: id, p_data: parsed.data });
   if (error) return fail(error);
+  // admin_save_package tidak mengenal is_practice: simpan terpisah (RLS: admin boleh mengubah packages).
+  const { error: kindErr } = await admin.supabase
+    .from("packages")
+    .update({ is_practice: parsed.data.is_practice })
+    .eq("id", id ?? (data as string));
+  if (kindErr) return fail(kindErr);
   revalidateTag(PACKAGES_TAG, "max"); // halaman publik /tryout/[slug] & sitemap
 
   if (!id) return { ok: true, redirectTo: `/admin/paket/${data as string}/soal?created=1` };

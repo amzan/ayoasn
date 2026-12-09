@@ -30,6 +30,8 @@ interface Props {
   scoreTotal: number;
   maxTotal: number;
   passed: boolean;
+  /** Latihan Materi: tanpa label lulus/ambang; "ulangi" kembali ke dashboard. */
+  practice?: boolean;
   evaluation: Evaluation;
 }
 
@@ -93,9 +95,11 @@ export function EvaluationDashboard(p: Props) {
               {p.scoreTotal}
               <span className="text-sm font-normal text-slate-500"> / {p.maxTotal}</span>
             </p>
-            <p className={`text-xs font-semibold ${p.passed ? "text-emerald-700" : "text-red-600"}`}>
-              {p.passed ? "Lulus ambang batas" : "Belum lulus ambang batas"}
-            </p>
+            {!p.practice && (
+              <p className={`text-xs font-semibold ${p.passed ? "text-emerald-700" : "text-red-600"}`}>
+                {p.passed ? "Lulus ambang batas" : "Belum lulus ambang batas"}
+              </p>
+            )}
             {ev.totalDelta !== null && (
               <p className={`text-xs font-medium ${ev.totalDelta >= 0 ? "text-emerald-700" : "text-red-600"}`}>
                 {signed(ev.totalDelta)} dari percobaan sebelumnya
@@ -111,7 +115,7 @@ export function EvaluationDashboard(p: Props) {
             </p>
             <p className="mt-1">
               Evaluasi ini belum mencerminkan kemampuanmu. Topik yang semua soalnya kosong ditandai &ldquo;Belum dikerjakan&rdquo;.{" "}
-              <Link href={`/tryout/${p.packageSlug}`} className="font-semibold underline">
+              <Link href={p.practice ? "/dashboard" : `/tryout/${p.packageSlug}`} className="font-semibold underline">
                 Kerjakan ulang tryout sampai selesai
               </Link>{" "}
               untuk evaluasi yang akurat.
@@ -153,7 +157,7 @@ export function EvaluationDashboard(p: Props) {
             </div>
             <p className="mt-1 text-2xl font-bold tabular-nums">
               {s.score}
-              <span className="text-sm font-normal text-slate-500"> / ambang {s.passing}</span>
+              <span className="text-sm font-normal text-slate-500"> / {p.practice ? s.max : `ambang ${s.passing}`}</span>
             </p>
             <div className="relative mt-2 h-2 rounded-full bg-slate-200">
               <div
@@ -162,9 +166,11 @@ export function EvaluationDashboard(p: Props) {
               />
               <div className="absolute -top-1 h-4 w-0.5 bg-slate-800" style={{ left: `${Math.min(100, (s.passing / s.max) * 100)}%` }} />
             </div>
-            <p className={`mt-2 text-xs ${s.passed ? "text-emerald-700" : "text-red-600"}`}>
-              {s.passed ? "Sudah melewati ambang batas" : `Butuh ${s.need} ${s.unit === "benar" ? "jawaban benar lagi" : "poin lagi"}`}
-            </p>
+            {!p.practice && (
+              <p className={`mt-2 text-xs ${s.passed ? "text-emerald-700" : "text-red-600"}`}>
+                {s.passed ? "Sudah melewati ambang batas" : `Butuh ${s.need} ${s.unit === "benar" ? "jawaban benar lagi" : "poin lagi"}`}
+              </p>
+            )}
           </div>
         ))}
       </section>
@@ -217,7 +223,7 @@ export function EvaluationDashboard(p: Props) {
           {planDone === ev.priorities.length && (
             <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
               Semua prioritas sudah dipelajari. Saatnya{" "}
-              <Link href={`/tryout/${p.packageSlug}`} className="font-semibold underline">
+              <Link href={p.practice ? "/dashboard" : `/tryout/${p.packageSlug}`} className="font-semibold underline">
                 ulangi tryout
               </Link>{" "}
               untuk mengukur kemajuanmu.
@@ -321,7 +327,7 @@ export function EvaluationDashboard(p: Props) {
           Lihat pembahasan
         </Link>
         <Link
-          href={`/tryout/${p.packageSlug}`}
+          href={p.practice ? "/dashboard" : `/tryout/${p.packageSlug}`}
           className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Ulangi tryout

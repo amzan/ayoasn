@@ -22,6 +22,7 @@ export interface PackageFormValue {
   shuffle_options: boolean;
   passing_total: number | null;
   is_published: boolean;
+  is_practice: boolean;
   sections: { subtest: Subtest; question_count: number; passing_grade: number; correct_points: number }[];
 }
 
@@ -77,6 +78,7 @@ export function PackageForm({
   const [shuffleOptions, setShuffleOptions] = useState(initial?.shuffle_options ?? true);
   const [passingTotal, setPassingTotal] = useState(initial?.passing_total != null ? String(initial.passing_total) : "");
   const [isPublished, setIsPublished] = useState(initial?.is_published ?? false);
+  const [isPractice, setIsPractice] = useState(initial?.is_practice ?? false);
   const [sections, setSections] = useState<Record<Subtest, SectionState>>(() => {
     const out = {} as Record<Subtest, SectionState>;
     for (const s of SUBTESTS) {
@@ -100,6 +102,26 @@ export function PackageForm({
 
   function patchSection(s: Subtest, patch: Partial<SectionState>) {
     setSections((prev) => ({ ...prev, [s]: { ...prev[s], ...patch } }));
+  }
+
+  /** Paket baru → Latihan Materi: satu subtes 10 soal, tanpa ambang batas. */
+  function choosePractice(practice: boolean) {
+    setIsPractice(practice);
+    if (initial) return;
+    setSections(() => {
+      const out = {} as Record<Subtest, SectionState>;
+      for (const s of SUBTESTS) {
+        out[s] = practice
+          ? { enabled: s === "TWK", question_count: "10", passing_grade: "0", correct_points: "5" }
+          : {
+              enabled: true,
+              question_count: String(SKD_DEFAULT[s].count),
+              passing_grade: String(SKD_DEFAULT[s].grade),
+              correct_points: "5",
+            };
+      }
+      return out;
+    });
   }
 
   function applyPreset(p: PassingPreset) {
@@ -127,13 +149,14 @@ export function PackageForm({
       slug: slug || slugify(title),
       description,
       difficulty,
-      duration_minutes: toInt(duration),
+      duration_minutes: isPractice ? 600 : toInt(duration),
       is_premium: isPremium,
       price: isPremium && price.trim() ? toInt(price) : null,
       shuffle_questions: shuffleQuestions,
       shuffle_options: shuffleOptions,
       passing_total: passingTotal.trim() ? toInt(passingTotal) : null,
       is_published: isPublished,
+      is_practice: isPractice,
       sections: enabled.map((s) => ({
         subtest: s,
         question_count: toInt(sections[s].question_count),
@@ -161,6 +184,37 @@ export function PackageForm({
         submit();
       }}
     >
+      <Card>
+        <fieldset>
+          <legend className="font-semibold">Jenis paket</legend>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[
+              { practice: false, label: "Tryout", hint: "Simulasi SKD dengan timer & pilihan lock-down; tampil di Katalog Tryout." },
+              { practice: true, label: "Latihan Materi", hint: "Tanpa timer & tanpa lock-down; tampil di bagian Latihan Materi dashboard." },
+            ].map((o) => (
+              <label
+                key={o.label}
+                className={`flex cursor-pointer gap-3 rounded-xl border-2 p-3 ${
+                  isPractice === o.practice ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:border-brand-300"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="p-kind"
+                  checked={isPractice === o.practice}
+                  onChange={() => choosePractice(o.practice)}
+                  className="mt-1 size-4 accent-brand-600"
+                />
+                <span>
+                  <span className="block text-sm font-semibold">{o.label}</span>
+                  <span className="block text-xs text-slate-500">{o.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </Card>
+
       <Card className="grid gap-4 sm:grid-cols-2">
         <Field label="Judul paket" htmlFor="p-title" className="sm:col-span-2">
           <input
@@ -212,25 +266,36 @@ export function PackageForm({
             ))}
           </select>
         </Field>
-        <Field label="Durasi (menit)" htmlFor="p-duration" hint="SKD standar: 100 menit.">
-          <input
-            id="p-duration"
-            type="number"
-            min={1}
-            max={600}
-            required
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
+        {isPractice ? (
+          <div className="text-sm">
+            <p className="font-medium text-slate-700">Durasi</p>
+            <p className="mt-1 text-slate-500">Tanpa timer (Latihan Materi).</p>
+          </div>
+        ) : (
+          <Field label="Durasi (menit)" htmlFor="p-duration" hint="SKD standar: 100 menit.">
+            <input
+              id="p-duration"
+              type="number"
+              min={1}
+              max={600}
+              required
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        )}
       </Card>
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold">Subtes &amp; ambang batas</h2>
-            <p className="text-sm text-slate-500">Urutan ujian: TWK → TIU → TKP. LULUS jika semua subtes memenuhi ambang batas.</p>
+            <p className="text-sm text-slate-500">
+              {isPractice
+                ? "Latihan Materi: biasanya satu subtes, 10 soal. Ambang batas boleh 0 (hasil latihan tidak menampilkan lulus/tidak)."
+                : "Urutan ujian: TWK → TIU → TKP. LULUS jika semua subtes memenuhi ambang batas."}
+            </p>
           </div>
           {presets.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">

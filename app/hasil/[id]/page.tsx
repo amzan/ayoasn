@@ -39,6 +39,9 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
     throw new Error("Gagal memuat hasil.");
   }
   const r = data as AttemptResult;
+  const { data: pkg } = await supabase.from("packages").select("is_practice").eq("id", r.package.id).maybeSingle();
+  // Latihan Materi: tanpa label lulus/ambang batas & tanpa peringkat.
+  const practice = pkg?.is_practice ?? false;
   const max = r.sections.reduce((n, s) => n + s.max_score, 0);
 
   return (
@@ -47,13 +50,17 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
         <p className="text-sm text-slate-500">{r.package.title}</p>
         <p className="mt-2 text-5xl font-bold text-slate-900 tabular-nums">{r.score_total}</p>
         <p className="text-sm text-slate-500">dari {max}</p>
-        <p
-          className={`mt-3 inline-block rounded-full px-4 py-1 text-sm font-bold ${
-            r.passed ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700"
-          }`}
-        >
-          {r.passed ? "LULUS ambang batas" : "BELUM LULUS ambang batas"}
-        </p>
+        {practice ? (
+          <p className="mt-3 inline-block rounded-full bg-brand-50 px-4 py-1 text-sm font-bold text-brand-700">Latihan Materi</p>
+        ) : (
+          <p
+            className={`mt-3 inline-block rounded-full px-4 py-1 text-sm font-bold ${
+              r.passed ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-700"
+            }`}
+          >
+            {r.passed ? "LULUS ambang batas" : "BELUM LULUS ambang batas"}
+          </p>
+        )}
         {r.status === "expired" && <p className="mt-2 text-xs text-slate-500">Waktu habis — jawaban dikirim otomatis.</p>}
       </section>
 
@@ -62,9 +69,11 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
           <div key={s.subtest} className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="flex items-baseline justify-between">
               <h2 className="font-bold">{s.subtest}</h2>
-              <span className={`text-xs font-semibold ${s.passed ? "text-emerald-700" : "text-red-600"}`}>
-                {s.passed ? "Memenuhi" : "Di bawah"} ambang {s.passing_grade}
-              </span>
+              {!practice && (
+                <span className={`text-xs font-semibold ${s.passed ? "text-emerald-700" : "text-red-600"}`}>
+                  {s.passed ? "Memenuhi" : "Di bawah"} ambang {s.passing_grade}
+                </span>
+              )}
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums">
               {s.score}
@@ -77,7 +86,7 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
             {/* Rincian hitung: benar × poin (salah/kosong 0); TKP = jumlah bobot 1–5. */}
             <p className="mt-1 text-xs text-slate-600 tabular-nums">
               {s.correct !== null
-                ? `${s.correct} × ${s.max_score / s.total} = ${s.score} · min. ${Math.ceil(s.passing_grade / (s.max_score / s.total))} benar`
+                ? `${s.correct} × ${s.max_score / s.total} = ${s.score}${practice ? "" : ` · min. ${Math.ceil(s.passing_grade / (s.max_score / s.total))} benar`}`
                 : `Jumlah poin opsi (1–5) = ${s.score} · rata-rata ${s.answered ? (s.score / s.answered).toFixed(1) : 0}/soal`}
             </p>
             {/* Grafik: skor terhadap skor maksimal, garis = ambang batas. */}
@@ -87,13 +96,15 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
               className="relative mt-3 h-2 rounded-full bg-slate-200"
             >
               <div
-                className={`h-full rounded-full ${s.passed ? "bg-emerald-500" : "bg-red-500"}`}
+                className={`h-full rounded-full ${practice ? "bg-brand-500" : s.passed ? "bg-emerald-500" : "bg-red-500"}`}
                 style={{ width: `${Math.min(100, (s.score / s.max_score) * 100)}%` }}
               />
-              <div
-                className="absolute -top-1 h-4 w-0.5 bg-slate-800"
-                style={{ left: `${Math.min(100, (s.passing_grade / s.max_score) * 100)}%` }}
-              />
+              {!practice && (
+                <div
+                  className="absolute -top-1 h-4 w-0.5 bg-slate-800"
+                  style={{ left: `${Math.min(100, (s.passing_grade / s.max_score) * 100)}%` }}
+                />
+              )}
             </div>
           </div>
         ))}
@@ -124,12 +135,14 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
         >
           Lihat pembahasan
         </Link>
-        <Link
-          href={`/peringkat/${r.package.id}`}
-          className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Peringkat
-        </Link>
+        {!practice && (
+          <Link
+            href={`/peringkat/${r.package.id}`}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Peringkat
+          </Link>
+        )}
         <Link href="/dashboard" className="self-center text-sm font-medium text-brand-600 hover:underline">
           ← Kembali ke dashboard
         </Link>

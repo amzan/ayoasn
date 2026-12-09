@@ -35,6 +35,7 @@ export async function getPublishedPackage(slug: string): Promise<PublicPackage |
     )
     .eq("slug", slug)
     .eq("is_published", true)
+    .eq("is_practice", false)
     .maybeSingle();
   if (error) throw new Error(`Gagal memuat paket: ${error.message}`);
   if (!data) return null;
@@ -48,7 +49,11 @@ export async function listPublishedPackageSlugs(): Promise<{ slug: string; updat
   "use cache";
   cacheTag(PACKAGES_TAG);
   cacheLife("hours");
-  const { data } = await anon().from("packages").select("slug, updated_at").eq("is_published", true);
+  const { data } = await anon()
+    .from("packages")
+    .select("slug, updated_at")
+    .eq("is_published", true)
+    .eq("is_practice", false);
   return (data ?? []) as { slug: string; updated_at: string }[];
 }
 

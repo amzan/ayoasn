@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAnswerSync, type Answer, type SyncState } from "@/lib/exam/answer-sync";
 import type { ExamPayload, SaveAnswerResult } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/client";
+import { useLockdown } from "./useLockdown";
 
 /** Teks soal & opsi yang sudah dirender di server (rumus KaTeX tidak perlu dikirim ke browser). */
 export interface RenderedQuestion {
@@ -35,6 +36,7 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
   const [submitError, setSubmitError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const finishing = useRef(false);
+  const lock = useLockdown(attempt.id);
 
   // Selisih jam server - jam perangkat; waktu tersisa selalu dihitung dari jam server.
   const offset = useRef(0);
@@ -156,6 +158,15 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
       <header className="sticky top-0 z-30 bg-brand-700 text-white shadow">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{attempt.package.title}</p>
+          {lock.choice === "on" && (
+            <span
+              title={`Mode lock-down aktif · ${lock.violations} kali keluar dari layar ujian`}
+              className="hidden items-center gap-1 rounded-lg bg-white/15 px-2 py-1 text-xs font-semibold sm:inline-flex"
+            >
+              <LockIcon className="size-3.5" />
+              Lock-down{lock.violations > 0 && <span className="rounded bg-red-500 px-1">{lock.violations}</span>}
+            </span>
+          )}
           <div
             role="timer"
             aria-label="Sisa waktu"
@@ -350,6 +361,73 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
         </aside>
       </div>
 
+      {lock.choice === "unset" && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/60 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="judul-lockdown"
+            aria-describedby="isi-lockdown"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <p className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700">
+              <LockIcon className="size-6" />
+            </p>
+            <h2 id="judul-lockdown" className="mt-4 text-lg font-bold">
+              Mode lock-down
+            </h2>
+            <p id="isi-lockdown" className="mt-2 text-sm text-slate-600">
+              Tes CAT dari BKN mengaktifkan sistem lock-down. Selama tes berlangsung peserta tidak boleh membuka aplikasi
+              lain di perangkat. Ingin mengaktifkan mode lock-down?
+            </p>
+            <div className="mt-6 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void lock.choose(false)}
+                className="rounded-lg border border-slate-300 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Tidak
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => void lock.choose(true)}
+                className="rounded-lg bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                Ya
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {lock.away && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-brand-900 p-4 text-white">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="judul-keluar" className="max-w-md text-center">
+            <p className="mx-auto grid size-14 place-items-center rounded-full bg-white/10">
+              <LockIcon className="size-7" />
+            </p>
+            <h2 id="judul-keluar" className="mt-4 text-xl font-bold">
+              {lock.violations > 0 ? "Kamu keluar dari layar ujian" : "Mode lock-down aktif"}
+            </h2>
+            <p className="mt-2 text-sm text-white/80">
+              {lock.violations > 0
+                ? `Tercatat ${lock.violations} kali keluar dari layar ujian. Pada tes CAT BKN, peserta tidak boleh membuka aplikasi lain selama tes.`
+                : "Lanjutkan ujian dalam mode layar penuh."}{" "}
+              Waktu ujian tetap berjalan.
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => void lock.resume()}
+              className="mt-6 w-full rounded-lg bg-accent-400 py-3 font-bold text-brand-900 hover:bg-accent-300"
+            >
+              Kembali ke ujian
+            </button>
+          </div>
+        </div>
+      )}
+
       <dialog
         ref={dialogRef}
         aria-labelledby="judul-selesai"
@@ -398,5 +476,14 @@ export function ExamClient({ payload, rendered }: { payload: ExamPayload; render
         </div>
       </dialog>
     </div>
+  );
+}
+
+function LockIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path strokeLinecap="round" d="M8 11V7a4 4 0 1 1 8 0v4" />
+    </svg>
   );
 }

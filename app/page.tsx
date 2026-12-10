@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { type Activity, ActivityToast } from "@/components/ActivityToast";
+import { AutoSlider } from "@/components/AutoSlider";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
@@ -315,7 +316,7 @@ async function PracticePackages() {
   );
 }
 
-const HOME_TRYOUTS = 6;
+const HOME_TRYOUTS = 9;
 
 async function Packages() {
   const supabase = await createClient();
@@ -340,7 +341,8 @@ async function Packages() {
 
   return (
     <>
-    <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="mt-6">
+    <AutoSlider label="Daftar tryout">
       {packages.slice(0, HOME_TRYOUTS).map((p) => (
         <li key={p.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-2">
@@ -379,9 +381,10 @@ async function Packages() {
           </div>
         </li>
       ))}
-    </ul>
+    </AutoSlider>
+    </div>
     {packages.length > HOME_TRYOUTS && (
-      <Link href="/dashboard/katalog" className="mt-4 inline-block text-sm font-semibold text-brand-600 hover:underline">
+      <Link href="/dashboard/katalog" className="mt-2 inline-block text-sm font-semibold text-brand-600 hover:underline">
         Lihat semua {packages.length} paket di Katalog Tryout →
       </Link>
     )}

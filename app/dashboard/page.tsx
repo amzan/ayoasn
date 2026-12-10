@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EvaluationSummary, type LatestAttempt } from "@/components/exam/EvaluationSummary";
-import { AutoSlider } from "@/components/AutoSlider";
 import { TryoutCard } from "@/components/TryoutCard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -17,7 +16,7 @@ import { startExam } from "../ujian/actions";
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: true } };
 
 /** Jumlah paket tryout terbaru di dashboard; sisanya di Katalog Tryout. */
-const DASHBOARD_TRYOUTS = 9;
+const DASHBOARD_TRYOUTS = 6;
 
 export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   return (
@@ -233,13 +232,11 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           </div>
         )}
         {packages.length === 0 && <p className="text-sm text-slate-500">Belum ada paket yang terbit.</p>}
-        {packages.length > 0 && (
-          <AutoSlider label="Daftar paket tryout">
-            {packages.slice(0, DASHBOARD_TRYOUTS).map((p) => (
-              <TryoutCard key={p.id} p={p} locked={locked(p)} bundle={bundle} back="/dashboard" />
-            ))}
-          </AutoSlider>
-        )}
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {packages.slice(0, DASHBOARD_TRYOUTS).map((p) => (
+            <TryoutCard key={p.id} p={p} locked={locked(p)} bundle={bundle} back="/dashboard" />
+          ))}
+        </ul>
         {packages.length > 0 && (
           <Link
             href="/dashboard/katalog"

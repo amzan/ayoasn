@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PassConfetti } from "@/components/exam/PassConfetti";
 import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
 import { rpcErrorCode } from "@/lib/errors";
@@ -46,6 +47,7 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
 
   return (
     <div className="space-y-4">
+      {!practice && r.passed && <PassConfetti attemptId={id} />}
       <section className="rounded-2xl bg-white p-6 text-center shadow-sm">
         <p className="text-sm text-slate-500">{r.package.title}</p>
         <p className="mt-2 text-5xl font-bold text-slate-900 tabular-nums">{r.score_total}</p>

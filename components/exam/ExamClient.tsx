@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAnswerSync, type Answer, type SyncState } from "@/lib/exam/answer-sync";
 import type { ExamPayload, SaveAnswerResult } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/client";
+import { markJustFinished } from "./PassConfetti";
 import { useLockdown } from "./useLockdown";
 
 /** Teks soal & opsi yang sudah dirender di server (rumus KaTeX tidak perlu dikirim ke browser). */
@@ -93,6 +94,7 @@ export function ExamClient({
         setSubmitError("Gagal mengirim. Periksa koneksi internet, lalu coba lagi.");
         return;
       }
+      markJustFinished(attempt.id);
       router.replace(resultHref);
     },
     [supabase, attempt.id, router, resultHref],
@@ -113,8 +115,10 @@ export function ExamClient({
 
   // Server menutup ujian (waktu habis dihitung server) → ke halaman hasil.
   useEffect(() => {
-    if (sync.closed) router.replace(resultHref);
-  }, [sync.closed, router, resultHref]);
+    if (!sync.closed) return;
+    markJustFinished(attempt.id);
+    router.replace(resultHref);
+  }, [sync.closed, attempt.id, router, resultHref]);
 
   // Coba kirim ulang jawaban yang tertunda.
   useEffect(() => {

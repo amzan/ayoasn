@@ -1,4 +1,4 @@
-// Pembayaran QRIS lewat Mayar (headless API v2). Hanya untuk kode server: memakai kunci rahasia.
+// Pembayaran lewat Mayar (headless API v2). Hanya untuk kode server: memakai kunci rahasia.
 import { createClient } from "@supabase/supabase-js";
 import { SITE_URL, SUPABASE_URL } from "@/lib/env";
 
@@ -43,7 +43,7 @@ async function getMayarPayment(mayarId: string): Promise<MayarPayment | "missing
 }
 
 /**
- * URL checkout QRIS untuk order: pakai ulang payment request yang masih terbuka, atau buat baru.
+ * URL checkout Mayar untuk order: pakai ulang payment request yang masih terbuka, atau buat baru.
  * Null bila gagal. Pemanggil wajib memastikan order milik peserta dan masih pending.
  */
 export async function getMayarCheckoutUrl(order: {
@@ -60,7 +60,6 @@ export async function getMayarCheckoutUrl(order: {
     amount: order.amount,
     email: order.email ?? undefined,
     description: `Order ${order.id}`,
-    paymentMethod: "qris",
     redirectUrl: returnUrl,
     expiredAt: new Date(new Date(order.createdAt).getTime() + PAYABLE_MS).toISOString(),
   };

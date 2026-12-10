@@ -15,17 +15,17 @@ async function order(args: { p_package_id: string } | { p_bundle_id: string }) {
   redirect(`/bayar/${(data as { id: string }).id}`);
 }
 
-/** Beli satu paket premium (harga dari database) → halaman pembayaran QRIS. */
+/** Beli satu paket premium (harga dari database) → halaman pembayaran. */
 export async function buyPackage(packageId: string) {
   await order({ p_package_id: packageId });
 }
 
-/** Beli bundel "Paket TryOut" → halaman pembayaran QRIS. */
+/** Beli bundel "Paket TryOut" → halaman pembayaran. */
 export async function buyBundle() {
   await order({ p_bundle_id: BUNDLE_ID });
 }
 
-/** Buka checkout QRIS Mayar untuk order pending milik peserta. */
+/** Buka checkout Mayar untuk order pending milik peserta. */
 export async function payWithMayar(orderId: string) {
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);

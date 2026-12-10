@@ -443,7 +443,7 @@ export function PackageForm({
             Premium (perlu aktivasi admin)
           </label>
           {isPremium && (
-            <Field label="Harga (Rp, dibeli via QRIS; kosong = hanya aktivasi admin)" htmlFor="p-price">
+            <Field label="Harga (Rp; kosong = hanya aktivasi admin)" htmlFor="p-price">
               <input
                 id="p-price"
                 type="number"

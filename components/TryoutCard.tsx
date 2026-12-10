@@ -40,7 +40,7 @@ export function TryoutCard({
           {p.price ? (
             <form action={buyPackage.bind(null, p.id)}>
               <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 text-sm font-semibold text-brand-900 hover:bg-accent-300">
-                Beli {rupiah(p.price)} (QRIS)
+                Beli {rupiah(p.price)}
               </button>
             </form>
           ) : null}

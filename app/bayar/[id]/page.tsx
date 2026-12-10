@@ -127,8 +127,8 @@ async function Payment({
         <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
 
         <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-          <li>Tekan <strong>Bayar dengan QRIS</strong> untuk membuka halaman pembayaran Mayar.</li>
-          <li>Pindai kode QRIS dengan aplikasi e-wallet atau mobile banking, lalu bayar.</li>
+          <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
+          <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
           <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
         </ol>
 
@@ -143,7 +143,7 @@ async function Payment({
             pendingText="Membuka pembayaran…"
             className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
           >
-            Bayar dengan QRIS
+            Bayar sekarang
           </SubmitButton>
         </form>
         {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}

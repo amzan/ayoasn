@@ -1,4 +1,4 @@
-// Pembelian paket: bundel "Paket TryOut" dan pembayaran QRIS (verifikasi manual oleh admin).
+// Pembelian paket: bundel "Paket TryOut" dan QRIS statis (cadangan bila Mayar belum dikonfigurasi, lihat lib/mayar.ts).
 import type { createClient } from "@/lib/supabase/server";
 
 /** Bundel bawaan (lihat migrasi 20261205000010_bundles.sql). */

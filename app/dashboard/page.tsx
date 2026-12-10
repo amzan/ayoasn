@@ -36,7 +36,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const user = await requireUser("/dashboard");
   const { error, bayar } = await searchParams;
   // Cadangan bila webhook Mayar terlambat/gagal: cek order pending milik peserta ini.
-  await syncPendingOrders(user.id);
+  await syncPendingOrders({ userId: user.id });
   const supabase = await createClient();
   const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle] = await Promise.all([
     supabase

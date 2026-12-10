@@ -50,9 +50,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/tra
       <PageHeader title="Transaksi" description="Semua pembelian paket oleh peserta." />
       <div className="mb-4">
         <Notice tone="info">
-          Pembayaran QRIS diverifikasi manual. Cocokkan nominal &amp; waktu di mutasi QRIS, lalu tekan <b>Verifikasi</b> untuk
-          membuka akses (janji ke peserta: paling lambat 1×24 jam sejak konfirmasi), atau <b>Tolak</b> bila pembayaran tidak
-          ditemukan. Peserta menerima notifikasi untuk keduanya.
+          Pembayaran lewat Mayar lunas otomatis. Untuk order berstatus <b>Dikonfirmasi</b> (QRIS manual), cocokkan nominal
+          &amp; waktu di mutasi, lalu tekan <b>Verifikasi</b> untuk membuka akses (paling lambat 1×24 jam sejak konfirmasi),
+          atau <b>Tolak</b> bila pembayaran tidak ditemukan. Peserta menerima notifikasi untuk keduanya.
         </Notice>
       </div>
 
@@ -91,7 +91,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/tra
               ) : o.confirmed_at ? (
                 <Badge tone="amber">Dikonfirmasi {formatDate(o.confirmed_at, true)}</Badge>
               ) : (
-                <Badge>Belum dikonfirmasi</Badge>
+                <Badge>Belum dibayar</Badge>
               )}
               {o.status !== "paid" && (
                 <span className="flex gap-1">

@@ -5,11 +5,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
+import { isMayarConfigured, syncPendingOrders } from "@/lib/mayar";
 import { qrisImage, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { confirmPayment } from "../actions";
+import { confirmPayment, payWithMayar } from "../actions";
 
 export const metadata: Metadata = { title: "Pembayaran", robots: { index: false, follow: false } };
 
@@ -39,7 +41,9 @@ async function Payment({
   const { id } = await params;
   const { error } = await searchParams;
   if (!UUID.test(id)) notFound();
-  await requireUser(`/bayar/${id}`);
+  const user = await requireUser(`/bayar/${id}`);
+  // Peserta kembali dari checkout Mayar: lunasi sekarang tanpa menunggu webhook.
+  await syncPendingOrders({ userId: user.id, orderId: id });
 
   // RLS: hanya pemilik order (dan admin) yang bisa membacanya.
   const supabase = await createClient();
@@ -110,6 +114,42 @@ async function Payment({
         <Link href="/dashboard" className="mt-3 block text-sm font-medium text-brand-600 hover:underline">
           Kembali ke dashboard
         </Link>
+      </div>
+    );
+  }
+
+  if (isMayarConfigured()) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <p className="text-sm text-slate-500">Pembayaran untuk</p>
+        <h1 className="text-lg font-bold">{item}</h1>
+        <p className="mt-3 text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(order.amount)}</p>
+        <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
+
+        <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+          <li>Tekan <strong>Bayar dengan QRIS</strong> untuk membuka halaman pembayaran Mayar.</li>
+          <li>Pindai kode QRIS dengan aplikasi e-wallet atau mobile banking, lalu bayar.</li>
+          <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
+        </ol>
+
+        {typeof error === "string" && (
+          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {messageForCode(error)}
+          </p>
+        )}
+
+        <form action={payWithMayar.bind(null, order.id)} className="mt-6">
+          <SubmitButton
+            pendingText="Membuka pembayaran…"
+            className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
+          >
+            Bayar dengan QRIS
+          </SubmitButton>
+        </form>
+        {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}
+        <a href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">
+          Sudah bayar? Cek status
+        </a>
       </div>
     );
   }

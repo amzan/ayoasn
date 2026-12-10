@@ -226,32 +226,33 @@ Helipod hanya menjalankan aplikasi; database, Auth, dan Storage tetap di Supabas
 Uji lokal (opsional): `docker build --secret id=build_env,src=.env.local -t ayoasn .` lalu
 `docker run -p 3000:3000 ayoasn`.
 
-## Pembayaran QRIS (verifikasi manual)
+## Pembayaran QRIS (Mayar)
 
-Saat ini pembayaran memakai QRIS statis: `public/images/pembayaran/qris-tryout-49000.jpeg` untuk bundel (Rp49.000) dan
+Aktif bila `MAYAR_API_KEY` dan `SUPABASE_SECRET_KEY` terisi; berlaku untuk bundel dan paket premium yang punya
+**Harga**. Alur: `create_order` (harga dari database) → `/bayar/[id]` → **Bayar dengan QRIS** membuat payment request
+Mayar dan membuka checkout-nya → peserta membayar → status dicek ke API Mayar (saat webhook `/api/mayar/webhook`
+masuk, dan saat peserta membuka halaman bayar atau dashboard) → `fulfill_order` → akses aktif selamanya.
+Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung. Tautan bayar berlaku 7 hari.
+
+1. Daftar di [mayar.id](https://mayar.id), verifikasi akun, lalu aktifkan metode **QRIS**. Checkout Mayar mengikuti
+   pengaturan akun: matikan metode lain bila ingin QRIS saja.
+2. *Integration → API Keys*: buat kunci tipe **Read & Write** → `MAYAR_API_KEY` (kunci *Read Only* tidak bisa
+   membuat pembayaran).
+3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.
+4. Supabase *Project Settings → API Keys → Secret key* → `SUPABASE_SECRET_KEY`.
+5. Jalankan migrasi (`npx supabase db push`), isi kedua variabel di server (Helipod: *Variables*; cPanel:
+   `~/ayoasn/.env.production`), lalu deploy ulang.
+
+Uji dulu di sandbox: akun & kunci dari [web.mayar.io](https://web.mayar.io), `MAYAR_API_URL=https://api.mayar.io/hl/v2`,
+dan `NEXT_PUBLIC_SITE_URL=http://localhost:3000` agar peserta kembali ke server lokal. Untuk produksi kosongkan
+`MAYAR_API_URL` dan pakai kunci dari web.mayar.id.
+
+## Pembayaran QRIS manual (cadangan)
+
+Dipakai otomatis bila `MAYAR_API_KEY` atau `SUPABASE_SECRET_KEY` kosong. QRIS statis: `public/images/pembayaran/qris-tryout-49000.jpeg` untuk bundel (Rp49.000) dan
 `qris-premium-12000.jpeg` untuk paket eceran (Rp12.000; samakan **Harga** paket premium dengan nominal ini). Alur:
 `create_order` → peserta memindai QR dan membayar → menekan **Konfirmasi pembayaran** (`confirm_payment`) →
 admin mencocokkan mutasi di **Admin → Transaksi** lalu **Verifikasi** (`admin_approve_order` → `fulfill_order`,
 akses aktif selamanya) atau **Tolak** (`admin_reject_order`). Janji ke peserta: akses dibuka paling lambat 1×24 jam
 sejak konfirmasi. Setiap langkah membuat notifikasi peserta (trigger `orders_notify`), tampil di lonceng header dan
 `/notifikasi`.
-
-## Pembayaran QRIS (Mayar)
-
-Paket premium dengan **Harga** terisi tampil dengan tombol *Beli (QRIS)* di dashboard. Alur: `create_order`
-(harga dari database) → payment request Mayar (QRIS) → peserta membayar → status dicek ke API Mayar (saat webhook
-`/api/mayar/webhook` masuk dan saat peserta membuka dashboard) → `fulfill_order` → akses paket aktif selamanya.
-Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung. Paket premium tanpa harga tetap
-hanya lewat aktivasi admin.
-
-1. Daftar di [mayar.id](https://mayar.id) dan verifikasi akun tipe **Individual** (KTP, selfie dengan KTP, buku
-   tabungan). Aktifkan metode **QRIS**.
-2. *Integration → API Keys*: buat kunci tipe **Read & Write** → `MAYAR_API_KEY` (kunci *Read Only* tidak bisa
-   membuat pembayaran). Halaman bayar Mayar mengikuti pengaturan checkout akun: matikan metode lain bila ingin
-   QRIS saja.
-3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.
-4. Supabase *Project Settings → API Keys → Secret key* → `SUPABASE_SECRET_KEY`.
-5. Isi variabel di Helipod (Variables), jalankan migrasi `npx supabase db push`, lalu Deploy.
-
-Uji dulu di sandbox: akun & kunci dari [web.mayar.io](https://web.mayar.io), `MAYAR_API_URL=https://api.mayar.io/hl/v2`.
-Untuk produksi kosongkan `MAYAR_API_URL` dan pakai kunci dari web.mayar.id.

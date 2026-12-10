@@ -1,6 +1,8 @@
 // Pembayaran lewat Mayar (headless API v2). Hanya untuk kode server: memakai kunci rahasia.
-import { createClient } from "@supabase/supabase-js";
-import { SITE_URL, SUPABASE_URL } from "@/lib/env";
+import { after } from "next/server";
+import { SITE_URL } from "@/lib/env";
+import { pushPaidOrder } from "@/lib/push";
+import { adminDb } from "@/lib/supabase/admin";
 
 // Sandbox: https://api.mayar.io/hl/v2
 const API = process.env.MAYAR_API_URL || "https://api.mayar.id/hl/v2";
@@ -8,13 +10,6 @@ const mayarHeaders = () => ({
   Authorization: `Bearer ${process.env.MAYAR_API_KEY ?? ""}`,
   "Content-Type": "application/json",
 });
-
-/** Klien Supabase service_role (tanpa sesi): menulis orders dan memanggil fulfill_order. */
-function adminDb() {
-  return createClient(SUPABASE_URL, process.env.SUPABASE_SECRET_KEY ?? "", {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
 
 /** Kunci belum lengkap = halaman bayar memakai QRIS statis dengan verifikasi manual. */
 export const isMayarConfigured = () => Boolean(process.env.SUPABASE_SECRET_KEY && process.env.MAYAR_API_KEY);
@@ -143,7 +138,8 @@ export async function syncPendingOrders(filter: { userId?: string; orderId?: str
           return console.error("Nominal Mayar tidak cocok, periksa manual:", o.id, p.amount, o.amount);
         }
         const { error } = await db.rpc("fulfill_order", { p_order_id: o.id, p_amount: o.amount });
-        if (error) console.error("fulfill_order gagal:", o.id, error.message);
+        if (error) return console.error("fulfill_order gagal:", o.id, error.message);
+        after(() => pushPaidOrder(o.id));
       } catch (err) {
         console.error("Gagal cek status Mayar:", o.id, err);
       }

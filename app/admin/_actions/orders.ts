@@ -1,8 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { fail, forbidden, getAdminClient } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
+import { pushPaidOrder } from "@/lib/push";
 
 /** Pembayaran sudah dicek di mutasi QRIS: lunasi order dan buka akses paket. */
 export async function approveOrder(orderId: string): Promise<ActionResult> {
@@ -10,6 +12,7 @@ export async function approveOrder(orderId: string): Promise<ActionResult> {
   if (!admin) return forbidden();
   const { error } = await admin.supabase.rpc("admin_approve_order", { p_order_id: orderId });
   if (error) return fail(error);
+  after(() => pushPaidOrder(orderId));
   refresh();
   return { ok: true };
 }

@@ -1013,6 +1013,59 @@ await test("notifikasi: peserta tidak bisa menulis; mark_notifications_read hany
   assert.ok((await notifs(U2)).some((x) => !x.read_at), "notifikasi peserta lain ikut ditandai dibaca");
 });
 
+await test("my_notifications: artikel, tryout baru, dan tryout peserta lain; belum dibaca sampai ditandai", async () => {
+  const feed = (uid) => asUser(uid, (tx) => tx.query(`select * from public.my_notifications()`)).then((r) => r.rows);
+  await rpc(U1, "mark_notifications_read");
+  assert.equal(await rpc(U1, "my_unread_count"), 0, "konten lama ikut belum dibaca");
+  await db.exec(`
+    insert into public.articles (slug, title, body, published_at) values
+      ('kabar-terbit', 'Kabar Terbit', 'x', now()), ('kabar-draf', 'Kabar Draf', 'x', null),
+      ('kabar-terjadwal', 'Kabar Terjadwal', 'x', now() + interval '1 day');
+    insert into public.packages (category_id, slug, title, is_published, is_practice)
+      select id, v.slug, v.title, v.pub, v.prac from (select id from public.categories limit 1) c,
+        (values ('kabar-tryout', 'Kabar Tryout', false, false), ('kabar-latihan', 'Kabar Latihan', true, true)) v(slug, title, pub, prac);
+    insert into public.attempts (user_id, package_id, status, deadline_at, submitted_at, question_order, option_order, score_total)
+      select u::uuid, '${DEMO}', 'submitted', now(), now(), '{}', '{}', 321 from unnest(array['${U1}', '${U2}', '${ADMIN}']) u;`);
+  assert.ok(!(await feed(U1)).some((n) => n.body === "Kabar Tryout"), "draf diumumkan");
+  await db.exec(`update public.packages set is_published = true where slug = 'kabar-tryout'`);
+  const fresh = (await feed(U1)).filter((n) => !n.is_read);
+  assert.deepEqual(fresh.map((n) => n.href).sort(), ["/artikel/kabar-terbit", `/peringkat/${DEMO}`, "/tryout/kabar-tryout"]);
+  assert.match(fresh.find((n) => n.href.startsWith("/peringkat")).body, /321/);
+  assert.equal(await rpc(U1, "my_unread_count"), 3);
+  await rpc(U1, "mark_notifications_read");
+  assert.equal(await rpc(U1, "my_unread_count"), 0);
+  assert.ok((await rpc(U2, "my_unread_count")) >= 3, "tanda dibaca bocor ke peserta lain");
+  // Ditarik lalu diterbitkan lagi: bukan kabar baru.
+  await db.exec(`update public.packages set is_published = false where slug = 'kabar-tryout';
+                 update public.packages set is_published = true where slug = 'kabar-tryout'`);
+  assert.equal(await rpc(U1, "my_unread_count"), 0);
+  await expectError(asAnon((tx) => tx.query(`select * from public.my_notifications()`)), /permission denied/);
+  await db.exec(`delete from public.attempts where score_total = 321 and question_order = '{}';
+                 delete from public.articles where slug like 'kabar-%'; delete from public.packages where slug like 'kabar-%'`);
+});
+await test("push admin: hanya admin yang mendaftar; satu klaim per order lunas", async () => {
+  const dev = { p_endpoint: "https://push.example/1", p_p256dh: "k", p_auth: "a" };
+  await expectError(rpc(U1, "admin_save_push_subscription", dev), /FORBIDDEN/);
+  await rpc(ADMIN, "admin_save_push_subscription", dev);
+  await rpc(ADMIN, "admin_save_push_subscription", dev); // daftar ulang
+  await expectError(asUser(ADMIN, (tx) => tx.query(`select * from public.push_subscriptions`)), /permission denied/);
+  const claim = (id) =>
+    as("service_role", null, (tx) => tx.query(`select public.claim_paid_order_push($1) as r`, [id])).then((r) => r.rows[0].r);
+  const { rows } = await db.query(`
+    insert into public.orders (user_id, package_id, amount) values ('${U1}', '${DEMO}', 12000) returning id`);
+  const id = rows[0].id;
+  assert.equal(await claim(id), null, "order belum lunas ikut dikabarkan");
+  await db.query(`update public.orders set status = 'paid', paid_at = now() where id = $1`, [id]);
+  await expectError(rpc(ADMIN, "claim_paid_order_push", { p_order_id: id }), /permission denied/);
+  const push = await claim(id);
+  assert.equal(push.amount, 12000);
+  assert.deepEqual(push.devices, [{ endpoint: dev.p_endpoint, p256dh: "k", auth: "a" }]);
+  assert.equal(await claim(id), null, "push ganda");
+  await rpc(ADMIN, "admin_delete_push_subscription", { p_endpoint: dev.p_endpoint });
+  assert.equal((await db.query(`select 1 from public.push_subscriptions`)).rows.length, 0);
+  await db.query(`delete from public.orders where id = $1`, [id]);
+});
+
 console.log("\nLatihan Materi");
 await test("paket latihan awal: 10 soal per subtes dari bank soal, terbit bila cukup", async () => {
   // Blok pengisian di migrasi dilewati saat migrasi (kategori belum ada); jalankan ulang setelah seed.

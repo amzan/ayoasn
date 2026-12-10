@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/admin/ActionButton";
+import { PushToggle } from "@/components/admin/PushToggle";
 import { Badge, buttonClass, EmptyState, formatDate, inputClass, Notice, PageHeader, Pagination } from "@/components/admin/ui";
 import { pageParam, param } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import { rupiah } from "@/lib/payments";
+import { pushPublicKey } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import { approveOrder, rejectOrder } from "../_actions/orders";
 
@@ -45,9 +47,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/tra
     orders?: AdminOrder[];
   };
 
+  const pushKey = pushPublicKey();
+
   return (
     <>
       <PageHeader title="Transaksi" description="Semua pembelian paket oleh peserta." />
+      {pushKey && <PushToggle publicKey={pushKey} />}
       <div className="mb-4">
         <Notice tone="info">
           Pembayaran lewat Mayar lunas otomatis. Untuk order berstatus <b>Dikonfirmasi</b> (QRIS manual), cocokkan nominal

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { MobileMenu } from "@/components/MobileMenu";
@@ -96,12 +96,12 @@ async function UserMenu() {
   );
 }
 
-/** Jumlah notifikasi belum dibaca (RLS: hanya milik sendiri). */
-async function unreadCount(): Promise<number> {
+/** Jumlah notifikasi belum dibaca. Di-cache per request: dipakai lonceng desktop, lonceng HP, dan menu. */
+const unreadCount = cache(async (): Promise<number> => {
   const supabase = await createClient();
-  const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
-  return count ?? 0;
-}
+  const { data } = await supabase.rpc("my_unread_count");
+  return (data as number | null) ?? 0;
+});
 
 async function NotificationBell() {
   const n = await unreadCount();

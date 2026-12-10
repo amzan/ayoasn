@@ -28,29 +28,25 @@ interface Notification {
   title: string;
   body: string;
   href: string | null;
-  read_at: string | null;
-  created_at: string;
+  at: string;
+  is_read: boolean;
 }
 
 async function Notifications() {
   await requireUser("/notifikasi");
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("id, title, body, href, read_at, created_at")
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const { data, error } = await supabase.rpc("my_notifications");
   if (error) {
     return <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Gagal memuat notifikasi.</p>;
   }
   const items = (data ?? []) as Notification[];
   // Ditampilkan dulu (yang belum dibaca tetap disorot di halaman ini), lalu ditandai dibaca.
-  if (items.some((n) => !n.read_at)) await supabase.rpc("mark_notifications_read");
+  if (items.some((n) => !n.is_read)) await supabase.rpc("mark_notifications_read");
 
   if (items.length === 0) {
     return (
       <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 shadow-sm">
-        Belum ada notifikasi. Aktivitas transaksimu akan muncul di sini.
+        Belum ada notifikasi. Artikel baru, tryout baru, dan kabar transaksimu akan muncul di sini.
       </p>
     );
   }
@@ -62,16 +58,16 @@ async function Notifications() {
         const content = (
           <>
             <div className="flex items-start gap-2">
-              {!n.read_at && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-600" aria-label="Belum dibaca" />}
+              {!n.is_read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-600" aria-label="Belum dibaca" />}
               <p className="flex-1 font-semibold">{n.title}</p>
-              <time dateTime={n.created_at} className="shrink-0 text-xs text-slate-500">
-                {fmt.format(new Date(n.created_at))}
+              <time dateTime={n.at} className="shrink-0 text-xs text-slate-500">
+                {fmt.format(new Date(n.at))}
               </time>
             </div>
             <p className="mt-1 text-sm text-slate-600">{n.body}</p>
           </>
         );
-        const cls = `block px-4 py-3 ${n.read_at ? "" : "bg-brand-50/50"}`;
+        const cls = `block px-4 py-3 ${n.is_read ? "" : "bg-brand-50/50"}`;
         return (
           <li key={n.id}>
             {n.href ? (

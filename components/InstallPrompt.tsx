@@ -95,7 +95,7 @@ export function InstallPrompt() {
     <div
       role="dialog"
       aria-label="Install aplikasi AyoASN"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:inset-x-auto sm:right-4 sm:bottom-4"
+      className="fixed inset-x-3 bottom-19 z-50 mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl sm:inset-x-auto sm:right-4 sm:bottom-4"
     >
       <div className="flex items-start gap-3">
         <Image src="/pwa/icon-192.png" alt="" width={48} height={48} className="size-12 shrink-0 rounded-xl" />

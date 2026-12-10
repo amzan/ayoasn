@@ -53,7 +53,7 @@ export function ActivityToast({ activity }: { activity: Activity }) {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-4 left-4 z-40 flex max-w-[calc(100vw-2rem)] items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 pr-2 shadow-lg transition-all duration-500 motion-reduce:transition-none sm:max-w-sm ${
+      className={`fixed bottom-20 left-4 z-40 flex sm:bottom-4 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 pr-2 shadow-lg transition-all duration-500 motion-reduce:transition-none sm:max-w-sm ${
         visible ? "translate-y-0 opacity-100 starting:translate-y-6 starting:opacity-0" : "pointer-events-none translate-y-6 opacity-0"
       }`}
     >

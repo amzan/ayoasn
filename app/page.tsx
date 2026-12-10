@@ -209,12 +209,11 @@ export default function HomePage() {
   );
 }
 
-/** Notifikasi aktivitas tryout sungguhan (anonim); tidak tampil bila belum ada data. */
+/** Pop up aktivitas sungguhan (nama disingkat); tidak tampil bila belum ada data. */
 async function RecentActivity() {
   const { data } = await (await createClient()).rpc("public_recent_activity");
   const activity = data as Activity | null;
-  if (!activity || (activity.recent.length === 0 && activity.week_users < 5)) return null;
-  return <ActivityToast activity={activity} />;
+  return activity && <ActivityToast activity={activity} />;
 }
 
 function Check({ children }: { children: React.ReactNode }) {

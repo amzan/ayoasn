@@ -804,6 +804,42 @@ await test("public_recent_activity: nama disingkat, tanpa email/ID, tanpa admin"
   assert.ok(![U1, U2, ADMIN, "santoso", "example.test", "admin satu"].some((s) => json.toLowerCase().includes(s.toLowerCase())));
   assert.ok(r.week_users >= 1);
 });
+await test("public_recent_activity: peringkat 1–5 & pembelian lunas, tanpa nominal/ID/admin/latihan", async () => {
+  const get = () => asAnon((tx) => tx.query(`select public.public_recent_activity() as r`)).then((x) => x.rows[0].r);
+  const r = await get();
+  assert.deepEqual(Object.keys(r.purchases[0]).sort(), ["at", "name", "title"]);
+  const paid = (await db.query(`
+    select count(*)::int as n from public.orders o join public.profiles p on p.id = o.user_id and p.role = 'user'
+    where o.status = 'paid'`)).rows[0].n;
+  assert.equal(r.purchases.length, Math.min(10, paid), "hanya order lunas");
+  assert.ok(r.purchases.some((p) => p.title === "Paket TryOut") && r.purchases.some((p) => p.title === "Paket Dijual"));
+
+  // 6 peserta + 1 admin dengan skor tinggi; peserta pertama punya dua percobaan; satu nama berisi email.
+  const uid = (i) => `a0000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`;
+  await db.exec("begin");
+  try {
+    for (let i = 1; i <= 7; i++) {
+      await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, jsonb_build_object('full_name', $3::text))`,
+        [uid(i), `top${i}@example.test`, i === 2 ? "top2@example.test" : `juara  ke${i} zeta`]);
+      await db.query(`insert into public.attempts (user_id, package_id, status, deadline_at, submitted_at, question_order, option_order, score_twk, score_tiu, score_tkp, score_total)
+        values ($1, $2, 'submitted', now(), now(), '{}', '{}', 0, 0, 0, $3)`, [uid(i), DEMO, 1000 - i]);
+    }
+    await db.query(`insert into public.attempts (user_id, package_id, status, deadline_at, submitted_at, question_order, option_order, score_twk, score_tiu, score_tkp, score_total)
+      values ($1, $2, 'submitted', now(), now(), '{}', '{}', 0, 0, 0, 998)`, [uid(1), DEMO]);
+    await db.query(`update public.profiles set role = 'admin' where id = $1`, [uid(7)]);
+    await db.query(`update public.attempts set score_total = 2000 where user_id = $1`, [uid(7)]);
+    const { top } = (await db.query(`select public.public_recent_activity() as r`)).rows[0].r;
+    assert.deepEqual(top.map((t) => [t.rank, t.score]), [[1, 999], [2, 998], [3, 997], [4, 996], [5, 995]]);
+    assert.deepEqual(Object.keys(top[0]).sort(), ["name", "rank", "score"]);
+    assert.equal(top[0].name, "Juara Z.");
+    assert.equal(top[1].name, null, "email tidak boleh tampil sebagai nama");
+    await db.query(`update public.packages set is_practice = true where id = $1`, [DEMO]);
+    const after = (await db.query(`select public.public_recent_activity() as r`)).rows[0].r;
+    assert.ok(!after.top.some((t) => t.score > 900), "latihan ikut peringkat");
+  } finally {
+    await db.exec("rollback");
+  }
+});
 
 console.log("\nAffiliate");
 const N1 = "a0000000-0000-4000-8000-0000000000f1";

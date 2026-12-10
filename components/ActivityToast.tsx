@@ -5,6 +5,31 @@ import { useEffect, useState } from "react";
 export interface Activity {
   recent: { name: string | null; title: string; at: string }[];
   week_users: number;
+  // Kosong/tidak ada sampai migrasi 20261210000020 diterapkan.
+  top?: { rank: number; name: string | null; score: number }[];
+  purchases?: { name: string | null; title: string; at: string }[];
+}
+
+interface Item {
+  icon: string;
+  text: string;
+  sub?: string;
+}
+
+/** Susun selang-seling (pembelian, peringkat, tryout selesai) agar semua jenis cepat terlihat. */
+export function activityItems({ recent, week_users, top = [], purchases = [] }: Activity): Item[] {
+  const who = (name: string | null) => name ?? "Seorang peserta";
+  const groups: Item[][] = [
+    purchases.map((p) => ({ icon: "🛒", text: `${who(p.name)} baru saja membeli ${p.title}`, sub: ago(p.at) })),
+    top.map((t) => ({ icon: "🏆", text: `${who(t.name)} meraih peringkat ${t.rank} dengan skor ${t.score}`, sub: "Peringkat gabungan semua tryout" })),
+    recent.map((r) => ({ icon: "✓", text: `${who(r.name)} baru saja menyelesaikan ${r.title}`, sub: ago(r.at) })),
+  ];
+  const items: Item[] = [];
+  for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (g[i]) items.push(g[i]);
+  if (week_users >= 5) {
+    items.splice(Math.min(3, items.length), 0, { icon: "✓", text: `${week_users} peserta berlatih di AyoASN minggu ini` });
+  }
+  return items;
 }
 
 const SHOW_MS = 6000;
@@ -17,20 +42,14 @@ function ago(iso: string): string {
   return h < 24 ? `${h} jam lalu` : `${Math.round(h / 24)} hari lalu`;
 }
 
-/** Notifikasi kiri bawah dari aktivitas tryout sungguhan (nama disingkat, mis. "Budi S."). Setiap data tampil sekali. */
+/** Notifikasi kiri bawah dari aktivitas sungguhan: pembelian, peringkat 1–5, dan tryout selesai (nama disingkat, mis. "Budi S."). Setiap data tampil sekali. */
 export function ActivityToast({ activity }: { activity: Activity }) {
-  const [current, setCurrent] = useState<{ text: string; sub?: string } | null>(null);
+  const [current, setCurrent] = useState<Item | null>(null);
   const [visible, setVisible] = useState(false);
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
-    const items: { text: string; sub?: string }[] = activity.recent.map((r) => ({
-      text: `${r.name ?? "Seorang peserta"} baru saja menyelesaikan ${r.title}`,
-      sub: ago(r.at),
-    }));
-    if (activity.week_users >= 5) {
-      items.splice(Math.min(2, items.length), 0, { text: `${activity.week_users} peserta berlatih di AyoASN minggu ini` });
-    }
+    const items = activityItems(activity);
     if (items.length === 0) return;
 
     let i = 0;
@@ -58,7 +77,7 @@ export function ActivityToast({ activity }: { activity: Activity }) {
       }`}
     >
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600">
-        ✓
+        {current.icon}
       </span>
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-medium text-slate-800">{current.text}</p>

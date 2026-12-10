@@ -59,7 +59,7 @@ export default function AffiliatePage() {
 async function AffiliateContent() {
   const user = await requireUser("/dashboard/affiliate");
   const supabase = await createClient();
-  const [{ data: summary }, { data: commissions }, { data: payouts }, { data: accountData }] = await Promise.all([
+  const [{ data: summary }, { data: commissions }, { data: payouts }, { data: accountData }, { data: settings }] = await Promise.all([
     supabase.rpc("affiliate_summary"),
     supabase
       .from("affiliate_commissions")
@@ -78,8 +78,10 @@ async function AffiliateContent() {
       .select("method, provider, account_number, account_name")
       .eq("user_id", user.id)
       .maybeSingle(),
+    supabase.from("app_settings").select("marketing_kit_url").maybeSingle(),
   ]);
   const account = accountData as PayoutAccount | null;
+  const kitUrl = settings?.marketing_kit_url as string | null | undefined;
   const s = summary as AffiliateSummary | null;
   if (!s) return <EmptyState>Gagal memuat data affiliate. Muat ulang halaman.</EmptyState>;
   const link = withRef(`${SITE_URL}/`, s.code);
@@ -117,6 +119,25 @@ async function AffiliateContent() {
           mengetik kode apa pun.
         </p>
       </Card>
+
+      {kitUrl && (
+        <Card>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-semibold">Marketing kit</h2>
+              <p className="mt-1 text-sm text-slate-500">Materi promosi siap pakai untuk membantumu membagikan tautan affiliate.</p>
+            </div>
+            <a
+              href={kitUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg bg-brand-600 px-4 py-2 text-center text-sm font-semibold whitespace-nowrap text-white hover:bg-brand-700"
+            >
+              Buka marketing kit
+            </a>
+          </div>
+        </Card>
+      )}
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[

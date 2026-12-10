@@ -5,7 +5,7 @@ import { pageParam, param } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import { rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { processPayout, saveAffiliateSettings } from "../_actions/affiliate";
+import { processPayout, saveAffiliateSettings, saveMarketingKit } from "../_actions/affiliate";
 
 export const metadata: Metadata = { title: "Affiliate" };
 
@@ -53,7 +53,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
 
   const supabase = await createClient();
   const [{ data: settings }, { data: pendingData }, { data: historyData }, { data: affData, error }] = await Promise.all([
-    supabase.from("app_settings").select("affiliate_rate, affiliate_min_payout").maybeSingle(),
+    supabase.from("app_settings").select("*").maybeSingle(),
     supabase.rpc("admin_list_payouts", { p_status: "pending", p_limit: 100 }),
     supabase.rpc("admin_list_payouts", { p_status: null, p_limit: 30 }),
     supabase.rpc("admin_list_affiliates", { p_search: q || null, p_limit: PAGE_SIZE, p_offset: (page - 1) * PAGE_SIZE }),
@@ -124,6 +124,25 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
             />
           </Field>
           <SubmitButton>Simpan</SubmitButton>
+        </ActionForm>
+        <ActionForm action={saveMarketingKit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
+          <Field
+            label="Tautan marketing kit"
+            htmlFor="marketing_kit_url"
+            hint="Dibuka dari tombol di halaman affiliate peserta. Kosongkan untuk menyembunyikan tombol."
+            className="min-w-56 flex-1"
+          >
+            <input
+              id="marketing_kit_url"
+              name="marketing_kit_url"
+              type="url"
+              maxLength={2000}
+              placeholder="https://drive.google.com/…"
+              defaultValue={settings?.marketing_kit_url ?? ""}
+              className={inputClass}
+            />
+          </Field>
+          <SubmitButton>Simpan tautan</SubmitButton>
         </ActionForm>
       </Card>
 

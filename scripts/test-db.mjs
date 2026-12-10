@@ -956,6 +956,18 @@ await test("pencairan: minimal, maks saldo, satu menunggu; tolak mengembalikan s
     /permission denied/,
   );
 });
+await test("marketing kit: hanya admin yang mengubah, wajib https, kosong = null", async () => {
+  const url = async () =>
+    (await asUser(U1, (tx) => tx.query(`select marketing_kit_url from public.app_settings`))).rows[0].marketing_kit_url;
+  assert.match(await url(), /^https:\/\/drive\.google\.com\//);
+  await expectError(rpc(U1, "admin_save_marketing_kit", { p_url: "https://x.test" }), /FORBIDDEN/);
+  await expectError(rpc(ADMIN, "admin_save_marketing_kit", { p_url: "javascript:alert(1)" }), /check constraint/);
+  await rpc(ADMIN, "admin_save_marketing_kit", { p_url: " https://example.com/kit " });
+  assert.equal(await url(), "https://example.com/kit");
+  await rpc(ADMIN, "admin_save_marketing_kit", { p_url: "" });
+  assert.equal(await url(), null);
+});
+
 await test("admin_list_affiliates & admin_list_payouts: hanya admin", async () => {
   const a = await rpc(ADMIN, "admin_list_affiliates");
   const u1 = a.affiliates.find((x) => x.id === U1);

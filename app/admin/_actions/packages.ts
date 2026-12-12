@@ -28,7 +28,12 @@ export async function savePackage(id: string | null, input: unknown): Promise<Ac
   if (kindErr) return fail(kindErr);
   revalidateTag(PACKAGES_TAG, "max"); // halaman publik /tryout/[slug] & sitemap
 
-  if (!id) return { ok: true, redirectTo: `/admin/paket/${data as string}/soal?created=1` };
+  if (!id) {
+    // Paket baru langsung diisi soal (prioritas: belum/jarang terpakai, sub topik proporsional).
+    // Gagal mengisi tidak membatalkan paket; admin masih bisa mengisi manual.
+    await admin.supabase.rpc("admin_autofill_package", { p_package_id: data as string });
+    return { ok: true, redirectTo: `/admin/paket/${data as string}/soal?created=1` };
+  }
   refresh();
   return { ok: true, message: "Paket tersimpan.", data: { id } };
 }

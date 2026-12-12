@@ -680,6 +680,42 @@ await test("paket yang pernah dikerjakan tidak bisa dihapus; paket kosong bisa",
   await expectError(rpc(U1, "admin_list_packages"), /FORBIDDEN/);
 });
 
+await test("isi otomatis tryout: semua sub topik terwakili proporsional, soal belum terpakai diutamakan", async () => {
+  // Bank TIU khusus uji: topik A 6 soal, B 3 soal, C 1 soal (soal TIU lain dinonaktifkan sementara).
+  const { rows: prev } = await db.query(`update public.questions set is_active = false where subtest = 'TIU' and is_active returning id`);
+  const topic = async (name) =>
+    (await db.query(`insert into public.topics (subtest, name) values ('TIU', $1) returning id`, [name])).rows[0].id;
+  const [ta, tb, tc] = [await topic("Uji A"), await topic("Uji B"), await topic("Uji C")];
+  const qs = {};
+  for (const [t, n, key] of [[ta, 6, "A"], [tb, 3, "B"], [tc, 1, "C"]]) {
+    qs[key] = (await db.query(
+      `insert into public.questions (subtest, topic_id, body) select 'TIU', $1, 'uji ' || g from generate_series(1, $2) g returning id`,
+      [t, n])).rows.map((r) => r.id);
+  }
+  const mk = (slug) => rpc(ADMIN, "admin_save_package", {
+    p_id: null,
+    p_data: JSON.stringify({ category_id: "10000000-0000-4000-8000-000000000003", slug, title: slug,
+      sections: [{ subtest: "TIU", question_count: 5, passing_grade: 0 }] }),
+  });
+  const p0 = await mk("uji-isi-0");
+  await rpc(ADMIN, "admin_add_package_questions", { p_package_id: p0, p_question_ids: qs.A.slice(0, 2) });
+  const p1 = await mk("uji-isi-1");
+  assert.equal(await rpc(ADMIN, "admin_autofill_package", { p_package_id: p1 }), 5);
+  const picked = (await db.query(`select question_id from public.package_questions where package_id = $1`, [p1])).rows.map((r) => r.question_id);
+  const per = (k) => picked.filter((id) => qs[k].includes(id)).length;
+  assert.deepEqual([per("A"), per("B"), per("C")], [3, 1, 1]);
+  assert.ok(!picked.some((id) => qs.A.slice(0, 2).includes(id)), "soal yang sudah dipakai paket lain tidak diambil");
+
+  const p2 = await mk("uji-isi-latihan");
+  await db.query(`update public.packages set is_practice = true where id = $1`, [p2]);
+  assert.equal(await rpc(ADMIN, "admin_autofill_package", { p_package_id: p2 }), 5);
+
+  for (const p of [p0, p1, p2]) await rpc(ADMIN, "admin_delete_package", { p_id: p });
+  await db.query(`delete from public.questions where topic_id = any($1)`, [[ta, tb, tc]]);
+  await db.query(`delete from public.topics where id = any($1)`, [[ta, tb, tc]]);
+  await db.query(`update public.questions set is_active = true where id = any($1)`, [prev.map((r) => r.id)]);
+});
+
 console.log("\nAdmin: pengguna, akses & statistik");
 await test("admin_list_users: email dari auth.users, pencarian, hanya admin", async () => {
   const all = await rpc(ADMIN, "admin_list_users", {});

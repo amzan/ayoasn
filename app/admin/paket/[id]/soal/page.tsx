@@ -54,7 +54,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
 
   const supabase = await createClient();
   const [{ data: pkg }, { data: statusData }, { data: assignedData }, topics] = await Promise.all([
-    supabase.from("packages").select("id, title, is_published").eq("id", id).maybeSingle(),
+    supabase.from("packages").select("id, title, is_published, is_practice").eq("id", id).maybeSingle(),
     supabase.rpc("admin_package_status", { p_package_id: id }),
     supabase
       .from("package_questions")
@@ -128,7 +128,9 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
 
       {param(sp.created) && (
         <div className="mb-4">
-          <Notice tone="success">Paket dibuat sebagai draf. Sekarang pasang soalnya.</Notice>
+          <Notice tone="success">{complete
+                ? "Paket dibuat sebagai draf dan soalnya sudah terisi otomatis. Periksa lalu terbitkan."
+                : "Paket dibuat sebagai draf dan diisi otomatis, tetapi bank soal belum cukup. Lengkapi sisanya."}</Notice>
         </div>
       )}
 
@@ -146,7 +148,11 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
             <SubmitButton variant="secondary" pendingText="Mengisi…">
               Isi kekurangan secara acak
             </SubmitButton>
-            <p className="mt-1 text-xs text-slate-500">Mengambil soal aktif dari bank yang belum ada di paket.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {pkg.is_practice
+                ? "Mengambil soal aktif acak sesuai subtes."
+                : "Mengutamakan soal yang belum/jarang dipakai paket lain, dengan semua sub topik terwakili secara proporsional."}
+            </p>
           </ActionForm>
         )}
       </Card>

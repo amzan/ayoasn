@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/admin/transaksi", label: "Transaksi" },
   { href: "/admin/affiliate", label: "Affiliate" },
   { href: "/admin/artikel", label: "Artikel" },
+  { href: "/admin/seo", label: "SEO" },
   { href: "/admin/kategori", label: "Kategori" },
   { href: "/admin/topik", label: "Sub-materi" },
   { href: "/admin/pengguna", label: "Pengguna & Akses" },

@@ -210,7 +210,7 @@ export function ExamClient({
           <article className="rounded-2xl bg-white p-4 shadow-sm sm:p-6" aria-labelledby="judul-soal">
             <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <h1 id="judul-soal" className="text-lg font-bold text-slate-900">
-                Soal No. {q.no} <span className="font-normal text-slate-500">· {q.subtest}</span>
+                Soal No. {q.no}
               </h1>
               {a.doubtful && (
                 <span className="rounded-full bg-accent-400 px-2 py-0.5 text-xs font-semibold text-slate-900">Ragu-ragu</span>

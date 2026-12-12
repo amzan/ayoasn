@@ -32,7 +32,7 @@ export function ExamClient({
   practice?: boolean;
 }) {
   const router = useRouter();
-  const { attempt, sections, questions } = payload;
+  const { attempt, questions } = payload;
   const resultHref = `/hasil/${attempt.id}`;
 
   const [current, setCurrent] = useState(0);
@@ -169,7 +169,7 @@ export function ExamClient({
   return (
     <div className="flex min-h-dvh flex-col bg-slate-100">
       <header className="sticky top-0 z-30 bg-brand-700 text-white shadow">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+        <div className="flex h-14 w-full items-center gap-3 px-4">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{attempt.package.title}</p>
           {lock.choice === "on" && (
             <span
@@ -186,7 +186,7 @@ export function ExamClient({
             <div
               role="timer"
               aria-label="Sisa waktu"
-              className={`rounded-lg px-3 py-1 font-mono text-lg font-bold tabular-nums ${
+              className={`rounded-lg px-3 py-1 font-mono text-2xl font-bold tabular-nums ${
                 low ? "animate-pulse bg-red-500" : "bg-white/15"
               }`}
             >
@@ -205,11 +205,11 @@ export function ExamClient({
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-4 p-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid w-full flex-1 gap-4 p-4 lg:grid-cols-[1fr_320px]">
         <main className="min-w-0">
           <article className="rounded-2xl bg-white p-4 shadow-sm sm:p-6" aria-labelledby="judul-soal">
             <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <h1 id="judul-soal" className="font-bold text-slate-900">
+              <h1 id="judul-soal" className="text-lg font-bold text-slate-900">
                 Soal No. {q.no} <span className="font-normal text-slate-500">· {q.subtest}</span>
               </h1>
               {a.doubtful && (
@@ -217,7 +217,7 @@ export function ExamClient({
               )}
             </div>
 
-            <div className="text-[15px] leading-relaxed text-slate-900">{rendered[current].body}</div>
+            <div className="text-lg leading-relaxed text-slate-900 sm:text-xl">{rendered[current].body}</div>
             {q.image_url && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={q.image_url} alt={`Gambar soal nomor ${q.no}`} className="mt-4 max-h-96 max-w-full rounded-lg border" />
@@ -251,7 +251,7 @@ export function ExamClient({
                       >
                         {o.label}
                       </span>
-                      <span className="min-w-0 flex-1 pt-1 text-slate-800">
+                      <span className="min-w-0 flex-1 pt-1 text-lg text-slate-800">
                         {rendered[current].options[i]}
                         {o.image_url && (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -335,38 +335,31 @@ export function ExamClient({
                 <span className="size-3 rounded border border-slate-300 bg-white" /> Kosong
               </li>
             </ul>
-            {sections.map((s) => (
-              <section key={s.subtest} className="mb-4" aria-label={`Soal ${s.subtest}`}>
-                <h2 className="mb-2 text-xs font-bold text-slate-500">
-                  {s.subtest} <span className="font-normal">({s.count} soal)</span>
-                </h2>
-                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-6">
-                  {questions.slice(s.start - 1, s.start - 1 + s.count).map((x) => {
-                    const st = answers[x.id];
-                    const idx = x.no - 1;
-                    const color = st.doubtful
-                      ? "bg-accent-400 text-slate-900 border-accent-400"
-                      : st.optionId
-                        ? "bg-emerald-500 text-white border-emerald-500"
-                        : "bg-white text-slate-700 border-slate-300";
-                    return (
-                      <button
-                        key={x.id}
-                        type="button"
-                        onClick={() => go(idx)}
-                        aria-current={idx === current ? "true" : undefined}
-                        aria-label={`Soal ${x.no}${st.optionId ? ", dijawab" : ", kosong"}${st.doubtful ? ", ragu-ragu" : ""}`}
-                        className={`h-9 rounded-md border text-xs font-semibold tabular-nums ${color} ${
-                          idx === current ? "ring-2 ring-brand-600 ring-offset-1" : ""
-                        }`}
-                      >
-                        {x.no}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+            <div className="mb-4 grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-6">
+              {questions.map((x) => {
+                const st = answers[x.id];
+                const idx = x.no - 1;
+                const color = st.doubtful
+                  ? "bg-accent-400 text-slate-900 border-accent-400"
+                  : st.optionId
+                    ? "bg-emerald-500 text-white border-emerald-500"
+                    : "bg-white text-slate-700 border-slate-300";
+                return (
+                  <button
+                    key={x.id}
+                    type="button"
+                    onClick={() => go(idx)}
+                    aria-current={idx === current ? "true" : undefined}
+                    aria-label={`Soal ${x.no}${st.optionId ? ", dijawab" : ", kosong"}${st.doubtful ? ", ragu-ragu" : ""}`}
+                    className={`h-9 rounded-md border text-xs font-semibold tabular-nums ${color} ${
+                      idx === current ? "ring-2 ring-brand-600 ring-offset-1" : ""
+                    }`}
+                  >
+                    {x.no}
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               onClick={() => dialogRef.current?.showModal()}

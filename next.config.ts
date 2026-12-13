@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
     // Import soal mengunggah file .xlsx (berisi gambar) hingga 20 MB lewat Server Action (default 1 MB).
     serverActions: { bodySizeLimit: "21mb" },
   },
+  // File verifikasi Google Search Console (/googleXXXX.html), nama file diatur admin di /admin/seo.
+  async rewrites() {
+    return [{ source: "/:file(google[a-z0-9]+\\.html)", destination: "/api/google-verification/:file" }];
+  },
   // Service worker PWA: selalu ambil versi terbaru agar pembaruan langsung terpasang.
   async headers() {
     return [

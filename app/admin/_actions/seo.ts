@@ -22,6 +22,10 @@ export async function saveSeoSettings(formData: FormData): Promise<ActionResult>
   const bing = token(str(formData, "bing"));
   const yandex = token(str(formData, "yandex"));
   if (google === null) return fail("Kode verifikasi Google tidak valid.");
+  // Terima nama file saja, atau URL lengkapnya; ambil bagian googleXXXX.html.
+  const htmlRaw = str(formData, "google_html_file").toLowerCase();
+  const htmlFile = htmlRaw.match(/google[a-z0-9]{1,64}\.html/)?.[0] ?? "";
+  if (htmlRaw && !htmlFile) return fail("Nama file verifikasi Google harus berformat googleXXXX.html.");
   if (bing === null) return fail("Kode verifikasi Bing tidak valid.");
   if (yandex === null) return fail("Kode verifikasi Yandex tidak valid.");
 
@@ -37,6 +41,7 @@ export async function saveSeoSettings(formData: FormData): Promise<ActionResult>
 
   const { error } = await admin.supabase.rpc("admin_save_seo_settings", {
     p_google_verification: google,
+    p_google_html_file: htmlFile,
     p_bing_verification: bing,
     p_yandex_verification: yandex,
     p_ga_id: ga,

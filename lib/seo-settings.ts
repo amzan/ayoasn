@@ -8,6 +8,7 @@ export const SEO_TAG = "seo-settings";
 
 export interface SeoSettings {
   seo_google_verification: string | null;
+  seo_google_html_file: string | null;
   seo_bing_verification: string | null;
   seo_yandex_verification: string | null;
   seo_ga_id: string | null;
@@ -18,6 +19,7 @@ export interface SeoSettings {
 
 const EMPTY: SeoSettings = {
   seo_google_verification: null,
+  seo_google_html_file: null,
   seo_bing_verification: null,
   seo_yandex_verification: null,
   seo_ga_id: null,

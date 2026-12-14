@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-// Web App Manifest: membuat ayoasn.com bisa dipasang sebagai aplikasi (PWA). Ikon: scripts/pwa-icons.mjs.
+// Web App Manifest: membuat ayoasn.com bisa dipasang sebagai aplikasi (PWA). Ikon (juga favicon): scripts/pwa-icons.mjs.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",

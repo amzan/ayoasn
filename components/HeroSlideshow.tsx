@@ -21,7 +21,7 @@ export function HeroSlideshow({ sizes }: { sizes: string }) {
   }, []);
 
   return (
-    <div className="relative aspect-square overflow-hidden rounded-3xl shadow-[0_20px_40px_rgba(10,23,54,0.45)] ring-1 ring-white/20">
+    <div className="relative aspect-square">
       {SLIDES.map((s, i) => (
         <Image
           key={s.src}
@@ -31,7 +31,7 @@ export function HeroSlideshow({ sizes }: { sizes: string }) {
           preload={i === 0}
           sizes={sizes}
           aria-hidden={i !== active}
-          className={`object-cover transition-opacity duration-1000 ${i === active ? "opacity-100" : "opacity-0"}`}
+          className={`object-contain drop-shadow-[0_20px_40px_rgba(10,23,54,0.45)] transition-opacity duration-1000 ${i === active ? "opacity-100" : "opacity-0"}`}
         />
       ))}
     </div>

@@ -111,7 +111,7 @@ export default function HomePage() {
                 </a>
               </div>
             </div>
-            <Parallax speed={0.2} className="mx-auto mb-10 w-80 sm:w-[26rem] lg:mb-16 lg:w-full lg:max-w-[520px]">
+            <Parallax speed={0.2} className="mx-auto w-80 sm:w-[26rem] lg:w-full lg:max-w-[520px]">
               <HeroSlideshow sizes="(min-width: 1024px) 520px, (min-width: 640px) 416px, 320px" />
             </Parallax>
           </div>

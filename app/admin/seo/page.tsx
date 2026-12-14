@@ -25,7 +25,7 @@ export default async function SeoAdminPage() {
 
   const status = [
     { k: "Google Search Console", on: !!(s.seo_google_verification || s.seo_google_html_file) },
-    { k: "Bing Webmaster", on: !!s.seo_bing_verification },
+    { k: "Bing Webmaster", on: !!(s.seo_bing_verification || s.seo_bing_xml_user) },
     { k: "Yandex Webmaster", on: !!s.seo_yandex_verification },
     { k: "Google Analytics 4", on: !!s.seo_ga_id },
     { k: "Google Tag Manager", on: !!s.seo_gtm_id },
@@ -55,31 +55,56 @@ export default async function SeoAdminPage() {
             Pilih metode verifikasi <strong>Tag HTML</strong> lalu tempel kode atau tag <code>&lt;meta&gt;</code> utuhnya di sini.
             Simpan dulu, baru klik &quot;Verifikasi&quot; di tool tersebut.
           </p>
-          <Field
-            label="Google Search Console — file HTML (alternatif)"
-            htmlFor="google_html_file"
-            className="mb-4"
-            hint={
-              s.seo_google_html_file ? (
-                <>
-                  Aktif di{" "}
-                  <a href={`/${s.seo_google_html_file}`} target="_blank" rel="noreferrer" className="text-brand-600 underline">
-                    {SITE_URL}/{s.seo_google_html_file}
-                  </a>
-                </>
-              ) : (
-                "Pilih metode \"File HTML\" di Search Console, cukup tulis nama file yang diunduh (tidak perlu upload)."
-              )
-            }
-          >
-            <input
-              id="google_html_file"
-              name="google_html_file"
-              placeholder="google1234567890abcdef.html"
-              defaultValue={s.seo_google_html_file ?? ""}
-              className={inputClass}
-            />
-          </Field>
+          <div className="mb-4 grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Google Search Console — file HTML (alternatif)"
+              htmlFor="google_html_file"
+              hint={
+                s.seo_google_html_file ? (
+                  <>
+                    Aktif di{" "}
+                    <a href={`/${s.seo_google_html_file}`} target="_blank" rel="noreferrer" className="text-brand-600 underline">
+                      {SITE_URL}/{s.seo_google_html_file}
+                    </a>
+                  </>
+                ) : (
+                  "Pilih metode \"File HTML\" di Search Console, cukup tulis nama file yang diunduh (tidak perlu upload)."
+                )
+              }
+            >
+              <input
+                id="google_html_file"
+                name="google_html_file"
+                placeholder="google1234567890abcdef.html"
+                defaultValue={s.seo_google_html_file ?? ""}
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="Bing Webmaster — file XML (alternatif)"
+              htmlFor="bing_xml_user"
+              hint={
+                s.seo_bing_xml_user ? (
+                  <>
+                    Aktif di{" "}
+                    <a href="/BingSiteAuth.xml" target="_blank" rel="noreferrer" className="text-brand-600 underline">
+                      {SITE_URL}/BingSiteAuth.xml
+                    </a>
+                  </>
+                ) : (
+                  "Pilih metode \"XML file\" di Bing, buka BingSiteAuth.xml yang diunduh, lalu tempel kode di dalam <user> (atau isi file utuh)."
+                )
+              }
+            >
+              <input
+                id="bing_xml_user"
+                name="bing_xml_user"
+                placeholder="1A2B3C4D5E6F…"
+                defaultValue={s.seo_bing_xml_user ?? ""}
+                className={inputClass}
+              />
+            </Field>
+          </div>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Google Search Console" htmlFor="google" hint='name="google-site-verification"'>
               <input id="google" name="google" defaultValue={s.seo_google_verification ?? ""} className={inputClass} />

@@ -10,6 +10,7 @@ export interface SeoSettings {
   seo_google_verification: string | null;
   seo_google_html_file: string | null;
   seo_bing_verification: string | null;
+  seo_bing_xml_user: string | null;
   seo_yandex_verification: string | null;
   seo_ga_id: string | null;
   seo_gtm_id: string | null;
@@ -21,6 +22,7 @@ const EMPTY: SeoSettings = {
   seo_google_verification: null,
   seo_google_html_file: null,
   seo_bing_verification: null,
+  seo_bing_xml_user: null,
   seo_yandex_verification: null,
   seo_ga_id: null,
   seo_gtm_id: null,

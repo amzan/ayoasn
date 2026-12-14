@@ -27,6 +27,10 @@ export async function saveSeoSettings(formData: FormData): Promise<ActionResult>
   const htmlFile = htmlRaw.match(/google[a-z0-9]{1,64}\.html/)?.[0] ?? "";
   if (htmlRaw && !htmlFile) return fail("Nama file verifikasi Google harus berformat googleXXXX.html.");
   if (bing === null) return fail("Kode verifikasi Bing tidak valid.");
+  // Terima kodenya saja, atau isi BingSiteAuth.xml utuh; ambil isi <user>.
+  const bingRaw = str(formData, "bing_xml_user");
+  const bingUser = (bingRaw.match(/<user>\s*([^<]*?)\s*<\/user>/i)?.[1] ?? bingRaw).toUpperCase();
+  if (bingUser && !/^[A-Z0-9]{1,64}$/.test(bingUser)) return fail("Kode file BingSiteAuth.xml tidak valid.");
   if (yandex === null) return fail("Kode verifikasi Yandex tidak valid.");
 
   const ga = str(formData, "ga_id").toUpperCase();
@@ -43,6 +47,7 @@ export async function saveSeoSettings(formData: FormData): Promise<ActionResult>
     p_google_verification: google,
     p_google_html_file: htmlFile,
     p_bing_verification: bing,
+    p_bing_xml_user: bingUser,
     p_yandex_verification: yandex,
     p_ga_id: ga,
     p_gtm_id: gtm,

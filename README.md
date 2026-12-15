@@ -196,11 +196,11 @@ node scripts/backup.mjs restore backups/ayoasn-<waktu>.enc   # → file .sql
 ### Cadangan harian otomatis (Windows → Google Drive)
 
 ```powershell
-winget install Rclone.Rclone      # sekali saja, lalu buka terminal baru
-powershell -ExecutionPolicy Bypass -File scripts\backup-harian.ps1 -FolderDrive "<tautan folder Drive>"
+winget install Google.GoogleDrive # sekali saja, lalu login dengan akun pemilik folder backup_ayoasn
+powershell -ExecutionPolicy Bypass -File scripts\backup-harian.ps1
 ```
 
-Skrip menanyakan kata sandi, membuka browser untuk izin Google Drive, lalu memasang jadwal "AyoASN Backup Harian"
+Skrip menanyakan kata sandi, mencari folder `backup_ayoasn` di Google Drive, lalu memasang jadwal "AyoASN Backup Harian"
 (pukul 21.00, ubah dengan `-Jam`). Komputer harus menyala dan login; jadwal yang terlewat dikejar saat menyala lagi.
 Gagal → muncul peringatan. Catatan: `%LOCALAPPDATA%\AyoASN\backup.log`. Di Drive tidak ada yang dihapus otomatis.
 

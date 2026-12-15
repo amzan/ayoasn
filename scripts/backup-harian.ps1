@@ -1,13 +1,12 @@
 # Cadangan harian otomatis ke Google Drive lewat Task Scheduler Windows. (ASCII saja: dibaca Windows PowerShell 5.1)
-#   powershell -ExecutionPolicy Bypass -File scripts\backup-harian.ps1 -FolderDrive "<tautan folder>" [-Jam 21:00]
-#     Sekali saja: atur kata sandi, izinkan Google Drive di browser, pasang jadwal, jalankan cadangan pertama.
+#   powershell -ExecutionPolicy Bypass -File scripts\backup-harian.ps1 [-Jam 21:00] [-Folder "G:\My Drive\backup_ayoasn"]
+#     Sekali saja: atur kata sandi, pasang jadwal, jalankan cadangan pertama.
 #   ... -Jalankan   dipanggil oleh jadwal
-# Butuh rclone: winget install Rclone.Rclone
-param([string]$FolderDrive, [string]$Jam = "21:00", [switch]$Jalankan)
+# Butuh aplikasi Google Drive yang sudah login: winget install Google.GoogleDrive
+param([string]$Folder, [string]$Jam = "21:00", [switch]$Jalankan)
 
 $root = Split-Path $PSScriptRoot
 $task = "AyoASN Backup Harian"
-$remote = "ayoasn-drive"
 $dataDir = Join-Path $env:LOCALAPPDATA "AyoASN"
 $config = Join-Path $dataDir "backup.xml"
 $log = Join-Path $dataDir "backup.log"
@@ -18,8 +17,8 @@ function Write-Log($text) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $text" |
 
 function Invoke-Backup {
   $c = if (Test-Path $config) { Import-Clixml $config }
-  if (-not $c.FolderId) { throw "Cadangan ke Google Drive belum diatur. Lihat README, bagian Cadangan harian otomatis." }
-  if (-not (Get-Command rclone -ErrorAction Ignore)) { throw "rclone tidak ditemukan." }
+  if (-not $c.Folder) { throw "Cadangan ke Google Drive belum diatur. Lihat README, bagian Cadangan harian otomatis." }
+  if (-not (Test-Path $c.Folder)) { throw "Folder Google Drive tidak ditemukan: $($c.Folder). Pastikan aplikasi Google Drive berjalan dan login." }
   $dir = if ($env:BACKUP_DIR) { $env:BACKUP_DIR } else { Join-Path $root "backups" }
 
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -29,12 +28,14 @@ function Invoke-Backup {
   $env:BACKUP_PASSWORD = $null
   if ($code -ne 0) { throw "backup.mjs gagal (kode $code)." }
 
-  # "copy" tidak pernah menghapus di tujuan, dan --immutable menolak menimpa file lama: file lokal yang
-  # dirusak/disandera tidak merusak salinan di Drive. File .sql (tanpa enkripsi) tidak ikut.
-  & rclone copy $dir "${remote}:" --immutable --include "ayoasn-*.enc" --include "gambar/**" --log-level ERROR 2>&1 |
-    ForEach-Object { Write-Log "$_" }
-  if ($LASTEXITCODE -ne 0) { throw "Cadangan dibuat di komputer ini, tetapi gagal diunggah ke Google Drive." }
-  Write-Log "Terunggah ke Google Drive"
+  # /XC /XN /XO: hanya file yang belum ada di tujuan yang disalin. Tidak ada yang ditimpa atau dihapus, jadi file
+  # lokal yang dirusak/disandera tidak merusak salinan di Drive. File .sql (tanpa enkripsi) tidak ikut.
+  robocopy $dir $c.Folder /E /XC /XN /XO /XF *.sql /R:2 /W:5 /NP /NFL /NDL /NJH /NJS | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Cadangan dibuat di komputer ini, tetapi gagal disalin ke Google Drive." }
+  $baru = Get-ChildItem $dir -Filter "ayoasn-*.enc" | Sort-Object Name | Select-Object -Last 1
+  $salinan = Join-Path $c.Folder $baru.Name
+  if ((Get-FileHash $baru.FullName).Hash -ne (Get-FileHash $salinan).Hash) { throw "Salinan di folder Google Drive tidak sama dengan aslinya." }
+  Write-Log "Tersalin ke $salinan (diunggah oleh aplikasi Google Drive)"
 
   # Dirapikan hanya setelah semuanya berhasil.
   Get-ChildItem $dir -Filter "ayoasn-*.enc" | Sort-Object Name -Descending | Select-Object -Skip $simpan | Remove-Item
@@ -55,11 +56,14 @@ if ($Jalankan) {
 }
 
 $ErrorActionPreference = "Stop"
-if (-not (Get-Command rclone -ErrorAction Ignore)) {
-  throw "rclone belum ada. Jalankan: winget install Rclone.Rclone, lalu buka terminal baru."
+if (-not $Folder) {
+  $Folder = Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)My Drive\backup_ayoasn", "$($_.Root)Drive Saya\backup_ayoasn" } |
+    Where-Object { Test-Path $_ } | Select-Object -First 1
 }
-if ($FolderDrive -notmatch '(?:folders/|^)([\w-]{20,})') { throw "Isi -FolderDrive dengan tautan folder Google Drive." }
-$folderId = $Matches[1]
+if (-not $Folder -or -not (Test-Path $Folder)) {
+  throw "Folder backup_ayoasn di Google Drive tidak ditemukan. Login dulu di aplikasi Google Drive, atau isi -Folder."
+}
+Write-Host "Tujuan: $Folder"
 
 $sandi = Read-Host "Kata sandi cadangan (minimal 12 karakter)" -AsSecureString
 $ulang = Read-Host "Ulangi kata sandi" -AsSecureString
@@ -67,18 +71,8 @@ $a = (New-Object PSCredential "x", $sandi).GetNetworkCredential().Password
 if ($a.Length -lt 12) { throw "Kata sandi kurang dari 12 karakter." }
 if ($a -cne (New-Object PSCredential "x", $ulang).GetNetworkCredential().Password) { throw "Kata sandi tidak sama." }
 
-Write-Host "Browser akan terbuka: masuk dengan akun Google pemilik folder, lalu izinkan."
-& rclone config create $remote drive scope=drive root_folder_id=$folderId | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Gagal menyambung ke Google Drive." }
-$uji = Join-Path $dataDir "uji-unggah.txt"
-Set-Content $uji "uji"
-& rclone copy $uji "${remote}:"
-if ($LASTEXITCODE -ne 0) { throw "Akun Google itu tidak bisa menulis ke folder tersebut." }
-& rclone deletefile "${remote}:uji-unggah.txt"
-Remove-Item $uji
-
 # SecureString di Clixml dienkripsi DPAPI: hanya akun Windows ini di komputer ini yang bisa membukanya.
-[pscustomobject]@{ Sandi = $sandi; FolderId = $folderId } | Export-Clixml $config
+[pscustomobject]@{ Sandi = $sandi; Folder = $Folder } | Export-Clixml $config
 
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -WorkingDirectory $root `
   -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Jalankan"

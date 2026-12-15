@@ -9,10 +9,14 @@ import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
 import { rupiah } from "@/lib/payments";
+import { type PublicPackage, totalQuestions } from "@/lib/public-packages";
 import { createClient } from "@/lib/supabase/server";
 import { payWithMayar } from "../actions";
 
 export const metadata: Metadata = { title: "Pembayaran", robots: { index: false, follow: false } };
+
+type PackageDetail = Pick<PublicPackage, "id" | "title" | "description" | "duration_minutes" | "package_sections">;
+const PACKAGE_DETAIL = "id, title, description, duration_minutes, package_sections(subtest, sort_order, question_count, passing_grade)";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,7 +52,11 @@ async function Payment({
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("id, amount, discount_amount, status, created_at, paid_at, confirmed_at, package:packages(title), bundle:bundles(title)")
+    .select(
+      "id, amount, discount_amount, status, created_at, paid_at, confirmed_at, " +
+        `package:packages(${PACKAGE_DETAIL}), ` +
+        `bundle:bundles(title, grants_new_packages, bundle_packages(package:packages(${PACKAGE_DETAIL})))`,
+    )
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
@@ -59,8 +67,9 @@ async function Payment({
     status: "pending" | "paid" | "rejected";
     paid_at: string | null;
     confirmed_at: string | null;
-    package: { title: string } | null;
-    bundle: { title: string } | null;
+    package: PackageDetail | null;
+    // package null = paket belum terbit (disembunyikan RLS).
+    bundle: { title: string; grants_new_packages: boolean; bundle_packages: { package: PackageDetail | null }[] } | null;
   };
   const orderNo = order.id.slice(0, 8).toUpperCase();
   const item = order.bundle ? `${order.bundle.title} ${rupiah(order.amount)}` : (order.package?.title ?? "Paket tryout");
@@ -118,12 +127,17 @@ async function Payment({
     );
   }
 
+  const packages = order.bundle ? order.bundle.bundle_packages.flatMap((b) => b.package ?? []) : order.package ? [order.package] : [];
+  packages.sort((a, b) => a.title.localeCompare(b.title, "id", { numeric: true }));
+
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-slate-500">Pembayaran untuk</p>
-      <h1 className="text-lg font-bold">{item}</h1>
+      <h1 className="text-lg font-bold">{order.bundle?.title ?? order.package?.title ?? "Paket tryout"}</h1>
       <Amount amount={order.amount} discount={order.discount_amount} />
       <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
+
+      <ProductDetail packages={packages} isBundle={order.bundle !== null} includesNew={order.bundle?.grants_new_packages ?? false} />
 
       <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
         <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
@@ -170,5 +184,37 @@ function Amount({ amount, discount }: { amount: number; discount: number }) {
       )}
       <p className="text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(amount)}</p>
     </div>
+  );
+}
+
+/** Isi produk yang dibayar: satu tryout, atau semua tryout di dalam bundel. */
+function ProductDetail({ packages, isBundle, includesNew }: { packages: PackageDetail[]; isBundle: boolean; includesNew: boolean }) {
+  if (packages.length === 0) return null;
+  return (
+    <section className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+      <h2 className="font-bold">{isBundle ? `Isi paket: ${packages.length} tryout` : "Detail produk"}</h2>
+      {!isBundle && packages[0].description && <p className="mt-1 text-slate-600">{packages[0].description}</p>}
+      <ul tabIndex={0} aria-label="Daftar tryout" className="mt-2 max-h-64 divide-y divide-slate-200 overflow-y-auto">
+        {packages.map((p) => (
+          <li key={p.id} className="py-2">
+            {isBundle && <p className="font-semibold">{p.title}</p>}
+            <p className="text-slate-600">
+              {totalQuestions(p)} soal · {p.duration_minutes} menit
+            </p>
+            <p className="text-xs text-slate-500">
+              {[...p.package_sections]
+                .sort((a, b) => a.sort_order - b.sort_order)
+                .map((s) => `${s.subtest} ${s.question_count}`)
+                .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-2 space-y-1 border-t border-slate-200 pt-3 text-slate-700">
+        <li>✓ Akses selamanya setelah pembayaran diterima</li>
+        <li>✓ Nilai otomatis, pembahasan soal, dan peringkat</li>
+        {includesNew && <li>✓ Termasuk tryout yang ditambahkan ke paket ini nanti</li>}
+      </ul>
+    </section>
   );
 }

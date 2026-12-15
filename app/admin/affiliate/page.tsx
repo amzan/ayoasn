@@ -78,7 +78,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
     <>
       <PageHeader
         title="Affiliate"
-        description="Komisi dari pembelian Paket TryOut oleh pengguna yang mendaftar lewat tautan affiliate. Pencairan hanya lewat pengajuan affiliator, ditransfer di luar sistem lalu ditandai di sini."
+        description="Komisi dari pembelian Paket TryOut dan Paket Hemat oleh pengguna yang mendaftar lewat tautan affiliate. Pencairan hanya lewat pengajuan affiliator, ditransfer di luar sistem lalu ditandai di sini."
       />
 
       <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -98,7 +98,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
       <Card className="mb-6">
         <h2 className="mb-3 font-semibold">Pengaturan</h2>
         <ActionForm action={saveAffiliateSettings} className="flex flex-wrap items-end gap-3">
-          <Field label="Komisi (%)" htmlFor="rate" hint="Dari harga Paket TryOut. Berlaku untuk pembelian berikutnya.">
+          <Field label="Komisi (%)" htmlFor="rate" hint="Dari harga Paket TryOut atau Paket Hemat. Berlaku untuk pembelian berikutnya.">
             <input
               id="rate"
               name="rate"

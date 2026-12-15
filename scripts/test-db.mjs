@@ -1303,5 +1303,32 @@ await test("popups: publik hanya membaca yang aktif, hanya admin yang menulis, U
   assert.equal(await count((fn) => asUser(ADMIN, fn)), 2);
 });
 
+console.log("\nPaket Hemat Tryout");
+await test("paket hemat: hanya isi saat membeli; isi diganti tidak menambah akses pembeli lama", async () => {
+  const HEMAT = "30000000-0000-4000-8000-000000000002";
+  const H = "a0000000-0000-4000-8000-0000000000b1";
+  await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${H}', 'eka@example.test', '{"full_name":"Eka"}')`);
+  const save = (ids) => rpc(ADMIN, "admin_save_bundle", { p_bundle_id: HEMAT, p_price: 35000, p_package_ids: ids });
+  const can = (id) => rpc(H, "can_access_package", { p_package_id: id });
+  await expectError(rpc(H, "create_order", { p_bundle_id: HEMAT }), /NOT_FOR_SALE/); // kosong
+  await save([PREMIUM, FOR_SALE]);
+  const o = await rpc(H, "create_order", { p_bundle_id: HEMAT });
+  assert.deepEqual([o.amount, o.title], [35000, "Paket Hemat Tryout"]);
+  // Perujuk mendapat komisi 20% seperti Paket TryOut.
+  await rpc(ADMIN, "admin_save_affiliate_settings", { p_rate: 20, p_min_payout: 50000 });
+  await db.query(`update public.profiles set referred_by = $1 where id = $2`, [U1, H]);
+  await fulfill(o.id, 35000);
+  const com = (await db.query(`select affiliate_id, amount from public.affiliate_commissions where order_id = $1`, [o.id])).rows;
+  assert.deepEqual(com, [{ affiliate_id: U1, amount: 7000 }]);
+  assert.deepEqual([await can(PREMIUM), await can(FOR_SALE), await can(LATER)], [true, true, false]);
+  await expectError(rpc(H, "create_order", { p_bundle_id: HEMAT }), /ALREADY_OWNED/);
+  await save([PREMIUM, LATER]);
+  assert.equal(await can(LATER), false, "pembeli lama mendapat tryout tambahan gratis");
+  assert.equal(await can(FOR_SALE), true, "akses pembeli lama hilang");
+  assert.ok((await rpc(H, "create_order", { p_bundle_id: HEMAT })).id, "isi baru tidak bisa dibeli");
+  // Masih bisa naik ke Paket TryOut.
+  assert.equal((await rpc(H, "create_order", { p_bundle_id: BUNDLE })).amount, 49000);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

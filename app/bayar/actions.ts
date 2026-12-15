@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { rpcErrorCode } from "@/lib/errors";
 import { getMayarCheckoutUrl, isMayarConfigured, isOrderExpired } from "@/lib/mayar";
-import { BUNDLE_ID } from "@/lib/payments";
+import { BUNDLE_ID, HEMAT_BUNDLE_ID } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 
 async function order(args: { p_package_id: string } | { p_bundle_id: string }) {
@@ -23,6 +23,11 @@ export async function buyPackage(packageId: string) {
 /** Beli bundel "Paket TryOut" → halaman pembayaran. */
 export async function buyBundle() {
   await order({ p_bundle_id: BUNDLE_ID });
+}
+
+/** Beli bundel "Paket Hemat Tryout" → halaman pembayaran. */
+export async function buyHematBundle() {
+  await order({ p_bundle_id: HEMAT_BUNDLE_ID });
 }
 
 /** Buka checkout Mayar untuk order pending milik peserta. */

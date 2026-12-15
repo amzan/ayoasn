@@ -9,7 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { withRef } from "@/lib/affiliate";
 import { requireUser } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
-import { rupiah } from "@/lib/payments";
+import { getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { requestPayout, savePayoutAccount } from "./actions";
 
@@ -59,7 +59,7 @@ export default function AffiliatePage() {
 async function AffiliateContent() {
   const user = await requireUser("/dashboard/affiliate");
   const supabase = await createClient();
-  const [{ data: summary }, { data: commissions }, { data: payouts }, { data: accountData }, { data: settings }] = await Promise.all([
+  const [{ data: summary }, { data: commissions }, { data: payouts }, { data: accountData }, { data: settings }, bundle, hemat] = await Promise.all([
     supabase.rpc("affiliate_summary"),
     supabase
       .from("affiliate_commissions")
@@ -79,12 +79,15 @@ async function AffiliateContent() {
       .eq("user_id", user.id)
       .maybeSingle(),
     supabase.from("app_settings").select("marketing_kit_url").maybeSingle(),
+    getBundle(supabase),
+    getBundle(supabase, HEMAT_BUNDLE_ID),
   ]);
   const account = accountData as PayoutAccount | null;
   const kitUrl = settings?.marketing_kit_url as string | null | undefined;
   const s = summary as AffiliateSummary | null;
   if (!s) return <EmptyState>Gagal memuat data affiliate. Muat ulang halaman.</EmptyState>;
   const link = withRef(`${SITE_URL}/`, s.code);
+  const promos = [bundle, hemat].filter((b) => b !== null && b.packageIds.size > 0) as NonNullable<typeof bundle>[];
   const hasPending = (payouts ?? []).some((p) => p.status === "pending");
   const canWithdraw = !hasPending && s.balance >= s.min_payout && s.balance > 0;
 
@@ -96,7 +99,7 @@ async function AffiliateContent() {
         </Link>
         <h1 className="mt-1 text-2xl font-bold">Program Affiliate</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Bagikan tautanmu. Setiap teman yang mendaftar lewat tautan itu lalu membeli Paket TryOut memberimu komisi{" "}
+          Bagikan tautanmu. Setiap teman yang mendaftar lewat tautan itu lalu membeli Paket TryOut atau Paket Hemat memberimu komisi{" "}
           <strong>{Number(s.rate)}%</strong> dari harga paket.
         </p>
       </div>
@@ -119,6 +122,37 @@ async function AffiliateContent() {
           mengetik kode apa pun.
         </p>
       </Card>
+
+      {promos.length > 0 && (
+        <Card>
+          <h2 className="font-semibold">Paket yang bisa kamu promosikan</h2>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {promos.map((b) => (
+              <li key={b.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold">
+                    {b.title} {rupiah(b.price)}
+                  </p>
+                  <p className="text-slate-500">
+                    {b.packageIds.size} tryout premium · komisi{" "}
+                    <strong className="text-emerald-700">{rupiah(Math.round((b.price * Number(s.rate)) / 100))}</strong> per
+                    pembelian
+                  </p>
+                </div>
+                <ShareButton
+                  path="/#paket"
+                  title={`${b.title} AyoASN ${rupiah(b.price)}`}
+                  label="Bagikan"
+                  className="rounded-lg border border-brand-600 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">
+            Komisi dihitung dari nominal yang dibayar, jadi lebih kecil bila pembeli sedang mendapat diskon.
+          </p>
+        </Card>
+      )}
 
       {kitUrl && (
         <Card>
@@ -292,7 +326,7 @@ async function AffiliateContent() {
             {(commissions ?? []).map((c) => (
               <li key={c.id} className="flex items-center gap-4 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">Pembelian Paket TryOut {rupiah(c.order_amount)}</p>
+                  <p className="font-medium">Pembelian paket {rupiah(c.order_amount)}</p>
                   <p className="text-xs text-slate-500">
                     {formatDate(c.created_at, true)} · {Number(c.rate)}%
                   </p>

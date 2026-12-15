@@ -155,7 +155,20 @@ async function Payment({
     );
   }
 
-  const qr = qrisImage(order);
+  const qr = qrisImage(order.amount);
+  if (!qr) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <p className="text-sm text-slate-500">Pembayaran untuk</p>
+        <h1 className="text-lg font-bold">{item}</h1>
+        <Amount amount={order.amount} discount={order.discount_amount} />
+        <p role="alert" className="mt-5 rounded-lg bg-accent-50 px-3 py-2 text-sm text-brand-900">
+          {messageForCode("PAYMENT_UNAVAILABLE")}
+        </p>
+        <p className="mt-2 text-xs text-slate-500">No. order {orderNo}</p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-slate-500">Pembayaran untuk</p>

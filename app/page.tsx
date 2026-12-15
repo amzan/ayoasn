@@ -9,9 +9,9 @@ import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { BUNDLE_FALLBACK_PRICE, getBundle, rupiah } from "@/lib/payments";
+import { BUNDLE_FALLBACK_PRICE, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { buyBundle, buyPackage } from "./bayar/actions";
+import { buyBundle, buyHematBundle, buyPackage } from "./bayar/actions";
 import { startExam } from "./ujian/actions";
 
 const FEATURES = [
@@ -218,10 +218,12 @@ function Check({ children }: { children: React.ReactNode }) {
 }
 
 async function Plans() {
-  const bundle = await getBundle(await createClient());
+  const supabase = await createClient();
+  const [bundle, hematBundle] = await Promise.all([getBundle(supabase), getBundle(supabase, HEMAT_BUNDLE_ID)]);
+  const hemat = hematBundle?.packageIds.size ? hematBundle : null;
   const price = bundle?.price ?? BUNDLE_FALLBACK_PRICE;
   return (
-    <div className="mt-6 grid gap-4 md:grid-cols-2">
+    <div className={`mt-6 grid gap-4 ${hemat ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
       <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 className="font-semibold">Paket TryOut Gratis</h3>
         <p className="mt-2 text-3xl font-extrabold">Rp0</p>
@@ -236,6 +238,28 @@ async function Plans() {
           Mulai gratis
         </Link>
       </div>
+      {hemat && (
+        <div className="flex flex-col rounded-2xl border border-brand-200 bg-white p-6 shadow-sm">
+          <h3 className="font-semibold">{hemat.title}</h3>
+          <p className="mt-2 text-3xl font-extrabold">{rupiah(hemat.price)}</p>
+          <ul className="mt-4 flex-1 space-y-2 text-sm text-slate-700">
+            <Check>
+              <span>
+                Akses {hemat.packageIds.size} tryout premium
+                <span className="mt-0.5 block text-xs text-slate-500">{hemat.packageTitles.join(", ")}</span>
+              </span>
+            </Check>
+            <Check>Simulasi CAT seperti asli</Check>
+            <Check>Fitur peringkat</Check>
+            <Check>Akses soal seumur hidup</Check>
+          </ul>
+          <form action={buyHematBundle} className="mt-6">
+            <button type="submit" className="w-full rounded-lg bg-brand-600 py-2.5 font-bold text-white hover:bg-brand-700">
+              Pilih paket
+            </button>
+          </form>
+        </div>
+      )}
       <div className="relative flex flex-col rounded-2xl bg-brand-700 p-6 text-white shadow-lg ring-2 ring-accent-400">
         <span className="absolute -top-3 right-6 rounded-full bg-accent-400 px-3 py-0.5 text-xs font-bold text-brand-900">
           Paling lengkap

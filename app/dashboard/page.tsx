@@ -9,8 +9,8 @@ import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
-import { getBundle, rupiah } from "@/lib/payments";
-import { buyBundle } from "../bayar/actions";
+import { BUNDLE_ID, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
+import { buyBundle, buyHematBundle } from "../bayar/actions";
 import { startExam } from "../ujian/actions";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: true } };
@@ -38,7 +38,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   // Cadangan bila webhook Mayar terlambat/gagal: cek order pending milik peserta ini.
   await syncPendingOrders({ userId: user.id });
   const supabase = await createClient();
-  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle] = await Promise.all([
+  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle, hemat] = await Promise.all([
     supabase
       .from("packages")
       .select("id, slug, title, is_premium, is_practice, price, duration_minutes, package_sections(subtest, question_count)")
@@ -65,11 +65,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
     supabase
       .from("orders")
-      .select("id, amount, status, created_at, confirmed_at, package:packages(title), bundle:bundles(title)")
+      .select("id, amount, status, created_at, confirmed_at, bundle_id, package:packages(title), bundle:bundles(title)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(20),
     getBundle(supabase),
+    getBundle(supabase, HEMAT_BUNDLE_ID),
   ]);
   const owned = new Set((access ?? []).map((a) => a.package_id as string));
   const locked = (p: { id: string; is_premium: boolean }) => p.is_premium && user.role !== "admin" && !owned.has(p.id);
@@ -79,10 +80,13 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     status: "pending" | "paid" | "rejected";
     created_at: string;
     confirmed_at: string | null;
+    bundle_id: string | null;
     package: { title: string } | null;
     bundle: { title: string } | null;
   }[];
-  const ownsBundle = bundle !== null && orders.some((o) => o.bundle && o.status === "paid");
+  const ownsBundle = bundle !== null && orders.some((o) => o.bundle_id === BUNDLE_ID && o.status === "paid");
+  // Paket hemat ditawarkan selama masih ada isinya yang belum terbuka.
+  const offerHemat = hemat !== null && !ownsBundle && [...hemat.packageIds].some((id) => !owned.has(id));
   const allPackages = (pkgs ?? []) as {
     id: string;
     slug: string;
@@ -227,6 +231,23 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
             </div>
             <form action={buyBundle}>
               <button type="submit" className="w-full rounded-lg bg-accent-400 px-4 py-2 text-sm font-bold text-brand-900 hover:bg-accent-300">
+                Pilih paket
+              </button>
+            </form>
+          </div>
+        )}
+        {offerHemat && user.role !== "admin" && (
+          <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <p className="font-bold">
+                {hemat.title} {rupiah(hemat.price)}
+              </p>
+              <p className="text-sm text-slate-600">
+                Akses {hemat.packageIds.size} tryout premium seumur hidup: {hemat.packageTitles.join(", ")}.
+              </p>
+            </div>
+            <form action={buyHematBundle}>
+              <button type="submit" className="w-full rounded-lg border border-brand-600 px-4 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50">
                 Pilih paket
               </button>
             </form>

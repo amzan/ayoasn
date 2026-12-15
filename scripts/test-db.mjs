@@ -1240,5 +1240,50 @@ await test("pendaftaran ditutup setelah acara berakhir; admin bebas menguji pake
   assert.ok(await rpc(ADMIN, "start_attempt", { p_package_id: AKBAR }));
 });
 
+
+console.log("\nTryout Akbar: admin");
+await test("paket acara ditandai is_event (trigger), paket lain tidak", async () => {
+  const { rows } = await db.query(`select id, is_event from public.packages where id in ($1, $2)`, [AKBAR, DEMO]);
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.is_event])), { [AKBAR]: true, [DEMO]: false });
+});
+await test("admin_save_event: hanya admin, validasi jadwal/kuota/diskon, tersimpan", async () => {
+  const args = (o = {}) => ({
+    p_id: EV, p_starts_at: "2026-12-19T15:00:00+07:00", p_ends_at: "2026-12-19T20:00:00+07:00",
+    p_quota: 500, p_discount_percent: 10, p_discount_until: "2026-12-26T23:59:00+07:00", ...o,
+  });
+  await expectError(rpc(U1, "admin_save_event", args()), /FORBIDDEN/);
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_ends_at: "2026-12-19T14:00:00+07:00" })), /INVALID_EVENT_DATA/);
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_quota: 0 })), /INVALID_EVENT_DATA/);
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_discount_percent: 95 })), /INVALID_EVENT_DATA/);
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_discount_until: "2026-12-19T19:00:00+07:00" })), /INVALID_EVENT_DATA/);
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_id: "tidak-ada" })), /EVENT_NOT_FOUND/);
+  // Kuota tidak boleh di bawah jumlah pendaftar (U1 & U3 sudah terdaftar).
+  await expectError(rpc(ADMIN, "admin_save_event", args({ p_quota: 1 })), /INVALID_EVENT_DATA/);
+  await rpc(ADMIN, "admin_save_event", args({ p_starts_at: "2026-12-20T09:00:00+07:00", p_ends_at: "2026-12-20T12:00:00+07:00", p_quota: 300 }));
+  const st = await rpc(U1, "get_event_status", { p_event_id: EV });
+  assert.deepEqual([new Date(st.starts_at).toISOString(), new Date(st.ends_at).toISOString(), st.quota],
+    ["2026-12-20T02:00:00.000Z", "2026-12-20T05:00:00.000Z", 300]);
+  // Tanpa diskon: batas berlaku dikosongkan.
+  await rpc(ADMIN, "admin_save_event", args({ p_discount_percent: 0, p_discount_until: null }));
+  assert.deepEqual([(await rpc(U1, "get_event_status", { p_event_id: EV })).discount_until], [null]);
+});
+await test("admin_create_event_package: paket SKD dari bank soal, terbit bila lengkap, idempoten", async () => {
+  await db.exec(`insert into public.events (id, title, package_slug, starts_at, ends_at, quota)
+                 values ('akbar-uji', 'Akbar Uji', 'akbar-uji', now() + interval '1 day', now() + interval '2 days', 100)`);
+  await expectError(rpc(U1, "admin_create_event_package", { p_event_id: "akbar-uji" }), /FORBIDDEN/);
+  const r = await rpc(ADMIN, "admin_create_event_package", { p_event_id: "akbar-uji" });
+  assert.deepEqual([r.created, r.added, r.published], [true, 110, true]);
+  const { rows } = await db.query(
+    `select p.title, p.is_event, p.is_premium, p.is_published, p.duration_minutes,
+            (select string_agg(subtest || ':' || question_count, ',' order by sort_order) from public.package_sections where package_id = p.id) as secs,
+            (select count(*)::int from public.package_questions where package_id = p.id) as n
+     from public.packages p where p.id = $1`, [r.id]);
+  assert.deepEqual(rows[0], { title: "Akbar Uji", is_event: true, is_premium: false, is_published: true,
+    duration_minutes: 100, secs: "TWK:30,TIU:35,TKP:45", n: 110 });
+  const again = await rpc(ADMIN, "admin_create_event_package", { p_event_id: "akbar-uji" });
+  assert.deepEqual([again.id, again.created], [r.id, false]);
+  await expectError(rpc(ADMIN, "admin_create_event_package", { p_event_id: "tidak-ada" }), /EVENT_NOT_FOUND/);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

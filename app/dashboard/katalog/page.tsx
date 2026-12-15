@@ -40,6 +40,7 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/dashboard/k
       .select("id, slug, title, is_premium, price, duration_minutes, package_sections(question_count)")
       .eq("is_published", true)
       .eq("is_practice", false)
+      .eq("is_event", false) // paket acara hanya lewat halaman acara (/toakbar)
       .order("created_at", { ascending: false }),
     supabase
       .from("package_access")

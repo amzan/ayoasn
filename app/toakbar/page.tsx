@@ -17,7 +17,7 @@ import { registerToAkbar } from "./actions";
 export const metadata = pageMeta(
   "/toakbar",
   "Tryout Akbar 2026: Tes SKD Online Se-Indonesia (Gratis)",
-  "Ikuti Tryout Akbar SKD CPNS 2026 se-Indonesia, Sabtu 19 Desember 2026 pukul 15.00–20.00 WIB. Gratis, kuota terbatas 500 peserta, peringkat langsung, dan diskon 10% untuk semua tryout.",
+  "Ikuti Tryout Akbar SKD 2026 se-Indonesia secara online. Gratis, kuota terbatas, peringkat langsung, dan diskon untuk semua tryout setelah mengerjakan.",
 );
 
 /** Satu panggilan RPC per request, dipakai panel pendaftaran & peringkat. */
@@ -45,8 +45,8 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
               <p className="mt-2 text-xl font-semibold text-accent-300 sm:text-2xl">Tes SKD Online Se-Indonesia</p>
               <p className="mt-4 max-w-xl text-brand-100">
                 Uji kesiapanmu bersama peserta dari seluruh Indonesia dalam simulasi CAT SKD: 110 soal TWK, TIU, dan TKP
-                dalam 100 menit. Peringkat tampil secara langsung, dan setiap peserta yang menyelesaikan tryout
-                mendapat diskon 10% untuk semua tryout di AyoASN.
+                dalam 100 menit. Peringkat tampil secara langsung, dan peserta yang menyelesaikan tryout mendapat
+                diskon untuk semua tryout di AyoASN.
               </p>
             </div>
             <Suspense fallback={PLACEHOLDER}>
@@ -57,34 +57,9 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
 
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Cara ikut</h2>
-          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { t: "Masuk dengan Google", b: "Login memakai akun Google masing-masing. Satu akun untuk satu peserta." },
-              { t: "Daftar", b: "Klaim kursimu sebelum kuota 500 peserta habis. Pendaftaran gratis." },
-              {
-                t: "Kerjakan tepat waktu",
-                b: "Sabtu, 19 Desember 2026, dibuka pukul 15.00–20.00 WIB. Satu kali kesempatan, 100 menit sejak mulai.",
-              },
-              { t: "Cek peringkat & klaim diskon", b: "Lihat posisimu di peringkat langsung, lalu nikmati diskon 10%." },
-            ].map((s, i) => (
-              <li key={s.t} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <span className="flex size-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
-                  {i + 1}
-                </span>
-                <h3 className="mt-3 font-semibold">{s.t}</h3>
-                <p className="mt-2 text-sm text-slate-600">{s.b}</p>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-8 rounded-2xl border border-accent-200 bg-accent-50 p-5 sm:p-6">
-            <h3 className="text-lg font-bold text-brand-900">Bonus diskon 10% untuk semua tryout</h3>
-            <p className="mt-2 text-sm text-slate-700">
-              Setelah selesai mengerjakan Tryout Akbar, kamu otomatis mendapat potongan 10% untuk pembelian semua
-              tryout di AyoASN, baik paket satuan maupun bundel. Tidak perlu kode promo: diskon langsung terpotong di
-              halaman pembayaran, berlaku sampai Sabtu, 26 Desember 2026 pukul 23.59 WIB.
-            </p>
-          </div>
+          <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}>
+            <HowToJoin />
+          </Suspense>
         </section>
 
         <section className="bg-white">
@@ -202,7 +177,7 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   }
 
   if (!me.registered) {
-    if (full) return <p className="text-sm font-semibold text-red-700">Maaf, kuota 500 peserta sudah penuh.</p>;
+    if (full) return <p className="text-sm font-semibold text-red-700">Maaf, kuota peserta sudah penuh.</p>;
     return (
       <form action={registerToAkbar}>
         <SubmitButton
@@ -237,6 +212,53 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
       </SubmitButton>
       <p className="mt-2 text-center text-xs text-slate-500">110 soal · 100 menit · satu kali kesempatan</p>
     </form>
+  );
+}
+
+async function HowToJoin() {
+  const ev = await loadEvent();
+  if (!ev) return null;
+  const when = `${formatEventDate(ev.starts_at)}, dibuka pukul ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
+  const discount = ev.discount_percent > 0 && ev.discount_until ? ev.discount_percent : 0;
+  const steps = [
+    { t: "Masuk dengan Google", b: "Login memakai akun Google masing-masing. Satu akun untuk satu peserta." },
+    {
+      t: "Daftar",
+      b: `Klaim kursimu sebelum kuota ${ev.quota.toLocaleString("id-ID")} peserta habis. Pendaftaran gratis.`,
+    },
+    { t: "Kerjakan tepat waktu", b: `${when}. Satu kali kesempatan, 100 menit sejak mulai.` },
+    {
+      t: discount ? "Cek peringkat & klaim diskon" : "Cek peringkat",
+      b: discount ? `Lihat posisimu di peringkat langsung, lalu nikmati diskon ${discount}%.` : "Lihat posisimu di peringkat langsung.",
+    },
+  ];
+
+  return (
+    <>
+      <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((s, i) => (
+          <li key={s.t} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <span className="flex size-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+              {i + 1}
+            </span>
+            <h3 className="mt-3 font-semibold">{s.t}</h3>
+            <p className="mt-2 text-sm text-slate-600">{s.b}</p>
+          </li>
+        ))}
+      </ol>
+
+      {discount > 0 && ev.discount_until && (
+        <div className="mt-8 rounded-2xl border border-accent-200 bg-accent-50 p-5 sm:p-6">
+          <h3 className="text-lg font-bold text-brand-900">Bonus diskon {discount}% untuk semua tryout</h3>
+          <p className="mt-2 text-sm text-slate-700">
+            Setelah selesai mengerjakan Tryout Akbar, kamu otomatis mendapat potongan {discount}% untuk pembelian semua
+            tryout di AyoASN, baik paket satuan maupun bundel. Tidak perlu kode promo: diskon langsung terpotong di
+            halaman pembayaran, berlaku sampai {formatEventDate(ev.discount_until)} pukul {formatEventTime(ev.discount_until)}{" "}
+            WIB.
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 

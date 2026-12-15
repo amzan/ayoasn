@@ -43,6 +43,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .from("packages")
       .select("id, slug, title, is_premium, is_practice, price, duration_minutes, package_sections(subtest, question_count)")
       .eq("is_published", true)
+      .eq("is_event", false) // paket acara hanya lewat halaman acara (/toakbar)
       .order("created_at", { ascending: false }),
     supabase
       .from("attempts")

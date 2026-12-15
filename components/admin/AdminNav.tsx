@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/admin/import", label: "Import" },
   { href: "/admin/paket", label: "Paket" },
   { href: "/admin/bundel", label: "Paket Bundel" },
+  { href: "/admin/toakbar", label: "Tryout Akbar" },
   { href: "/admin/transaksi", label: "Transaksi" },
   { href: "/admin/affiliate", label: "Affiliate" },
   { href: "/admin/artikel", label: "Artikel" },

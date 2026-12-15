@@ -42,3 +42,20 @@ export const formatEventDate = (iso: string) =>
 /** "15.00" */
 export const formatEventTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: WIB });
+
+/** ISO → nilai input form dalam WIB: { date: "2026-12-19", time: "15:00" }. */
+export function toWibInput(iso: string | null): { date: string; time: string } {
+  if (!iso) return { date: "", time: "" };
+  const d = new Date(iso);
+  return {
+    date: d.toLocaleDateString("en-CA", { timeZone: WIB }),
+    time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: WIB }),
+  };
+}
+
+/** Tanggal + jam WIB dari form → ISO (null bila tidak valid). */
+export function fromWibInput(date: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const d = new Date(`${date}T${time}:00+07:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}

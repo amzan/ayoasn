@@ -36,6 +36,7 @@ export async function getPublishedPackage(slug: string): Promise<PublicPackage |
     .eq("slug", slug)
     .eq("is_published", true)
     .eq("is_practice", false)
+    .eq("is_event", false)
     .maybeSingle();
   if (error) throw new Error(`Gagal memuat paket: ${error.message}`);
   if (!data) return null;
@@ -53,7 +54,8 @@ export async function listPublishedPackageSlugs(): Promise<{ slug: string; updat
     .from("packages")
     .select("slug, updated_at")
     .eq("is_published", true)
-    .eq("is_practice", false);
+    .eq("is_practice", false)
+    .eq("is_event", false);
   return (data ?? []) as { slug: string; updated_at: string }[];
 }
 

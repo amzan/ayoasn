@@ -1285,5 +1285,23 @@ await test("admin_create_event_package: paket SKD dari bank soal, terbit bila le
   await expectError(rpc(ADMIN, "admin_create_event_package", { p_event_id: "tidak-ada" }), /EVENT_NOT_FOUND/);
 });
 
+console.log("\nIklan pop up");
+await test("popups: publik hanya membaca yang aktif, hanya admin yang menulis, URL berbahaya ditolak", async () => {
+  const seed = (await asAnon((tx) => tx.query(`select link_url, ends_at from public.popups`))).rows;
+  assert.equal(seed.length, 1);
+  assert.equal(seed[0].link_url, "/toakbar");
+  assert.equal(new Date(seed[0].ends_at).toISOString(), "2026-12-19T13:00:00.000Z");
+  const ins = (uid, link) => asUser(uid, (tx) =>
+    tx.query(`insert into public.popups (title, image_url, link_url, is_active) values ('Promo', '/images/x.jpg', $1, false)`, [link]));
+  await expectError(ins(U1, "/x"), /row-level security/);
+  await expectError(ins(ADMIN, "javascript:alert(1)"), /check constraint/);
+  await expectError(ins(ADMIN, "//evil.test"), /check constraint/);
+  await ins(ADMIN, "https://example.test/promo");
+  const count = async (run) => (await run((tx) => tx.query(`select id from public.popups`))).rows.length;
+  assert.equal(await count(asAnon), 1);
+  assert.equal(await count((fn) => asUser(U1, fn)), 1);
+  assert.equal(await count((fn) => asUser(ADMIN, fn)), 2);
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

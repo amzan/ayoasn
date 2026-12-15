@@ -19,11 +19,14 @@ export function ImageUploadField({
   onChange,
   label = "Gambar",
   compact = false,
+  folder = "soal",
 }: {
   value: string;
   onChange: (url: string) => void;
   label?: string;
   compact?: boolean;
+  /** Folder di dalam bucket. */
+  folder?: string;
 }) {
   const inputId = useId();
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,7 @@ export function ImageUploadField({
     setBusy(true);
     try {
       const supabase = createClient();
-      const path = `soal/${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
+      const path = `${folder}/${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage
         .from(BUCKET)
         .upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });

@@ -4,7 +4,9 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import { BottomNav } from "@/components/BottomNav";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { PromoPopup } from "@/components/PromoPopup";
 import { SITE_URL } from "@/lib/env";
+import { getActivePopups } from "@/lib/popups";
 import { getSeoSettings } from "@/lib/seo-settings";
 import "./globals.css";
 
@@ -79,6 +81,11 @@ async function AnalyticsScripts() {
   );
 }
 
+/** Iklan pop up yang diatur admin di /admin/popup. */
+async function Promo() {
+  return <PromoPopup popups={await getActivePopups()} />;
+}
+
 export const viewport: Viewport = {
   themeColor: "#1f4fa6",
   width: "device-width",
@@ -93,6 +100,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense>
           <BottomNav />
           <InstallPrompt />
+        </Suspense>
+        <Suspense>
+          <Promo />
         </Suspense>
         <Suspense>
           <AnalyticsScripts />

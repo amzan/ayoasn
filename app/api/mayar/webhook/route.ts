@@ -1,11 +1,16 @@
+import { after } from "next/server";
 import { syncPendingOrders } from "@/lib/mayar";
+import { createWebhookQueue, readSmallJson } from "@/lib/webhook-queue";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BODY_BYTES = 64 * 1024;
+
+const enqueue = createWebhookQueue(syncPendingOrders);
 
 // Webhook Mayar (Integration → Webhook). Isinya tidak bertanda tangan, jadi hanya dipakai sebagai
 // pemicu: status order dicek ulang langsung ke API Mayar sebelum akses diberikan.
 export async function POST(request: Request) {
-  const { event, data } = ((await request.json().catch(() => null)) ?? {}) as {
+  const { event, data } = ((await readSmallJson(request, MAX_BODY_BYTES)) ?? {}) as {
     event?: string;
     data?: Record<string, unknown> | null;
   };
@@ -15,9 +20,8 @@ export async function POST(request: Request) {
     const mayarIds = [data?.id, data?.productId, data?.paymentLinkId, data?.transactionId].filter(
       (v): v is string => typeof v === "string" && UUID.test(v),
     );
-    const matched = mayarIds.length > 0 ? await syncPendingOrders({ mayarIds }) : 0;
-    // Tidak ada yang cocok: cek ≤10 order terbaru yang belum lunas.
-    if (!matched) await syncPendingOrders();
+    const job = enqueue(mayarIds);
+    if (job) after(job);
   }
   return new Response("ok");
 }

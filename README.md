@@ -178,6 +178,7 @@ where user_id = (select id from auth.users where email = 'email-anda@gmail.com')
 | `npm run test:db` | Uji migrasi, seed (110 soal demo), RLS, RPC ujian & admin, penilaian & timer di Postgres (PGlite, tanpa Docker) |
 | `npm run test:import` | Uji parser import Excel/CSV dan template |
 | `npm run test:exam` | Uji antrean simpan jawaban & pemisah rumus |
+| `npm run test:webhook` | Uji pembatas webhook Mayar |
 | `npm test` | Semua uji |
 | `npm run backup` | Cadangan terenkripsi database + gambar produksi (lihat di bawah) |
 
@@ -253,7 +254,8 @@ Aktif bila `MAYAR_API_KEY` dan `SUPABASE_SECRET_KEY` terisi; berlaku untuk bunde
 **Harga**. Alur: `create_order` (harga dari database) → `/bayar/[id]` → **Bayar sekarang** membuat payment request
 Mayar dan membuka checkout-nya → peserta membayar → status dicek ke API Mayar (saat webhook `/api/mayar/webhook`
 masuk, dan saat peserta membuka halaman bayar atau dashboard) → `fulfill_order` → akses aktif selamanya.
-Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung. Tautan bayar berlaku 7 hari.
+Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung; panggilan beruntun digabung menjadi
+paling banyak satu pengecekan per 40 detik (`lib/webhook-queue.ts`) agar banjir permintaan palsu tidak menghabiskan kuota API. Tautan bayar berlaku 7 hari.
 
 1. Daftar di [mayar.id](https://mayar.id), verifikasi akun, lalu pilih metode pembayaran yang ditawarkan di
    *Settings → Payment Methods*. Halaman checkout Mayar mengikuti pengaturan ini.

@@ -53,7 +53,10 @@ grant usage on schema storage to anon, authenticated, service_role;
 grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
 
 grant usage on schema public to anon, authenticated, service_role;
--- Seperti project Supabase baru: tanpa default privileges, jadi migrasi wajib memberi hak eksplisit.
+-- Seperti project Supabase baru: tanpa hak baca/tulis otomatis (migrasi wajib memberi hak eksplisit),
+-- tetapi TRUNCATE dkk. tetap diberikan ke setiap tabel baru.
+alter default privileges in schema public
+  grant truncate, references, trigger, maintain on tables to anon, authenticated, service_role;
 `;
 
 let passed = 0;
@@ -1019,12 +1022,16 @@ await test("admin_list_affiliates & admin_list_payouts: hanya admin", async () =
 console.log("\nPembayaran manual & notifikasi");
 const notifs = (uid) =>
   asUser(uid, (tx) => tx.query(`select title, href, read_at from public.notifications order by created_at, title`)).then((r) => r.rows);
+// Peserta tidak bisa lagi memanggil confirm_payment; dijalankan sebagai pemilik DB atas nama peserta.
+const confirmPayment = (uid, id) =>
+  as("postgres", uid, (tx) => tx.query(`select public.confirm_payment($1)`, [id]));
 await test("confirm_payment → admin_approve_order membuka akses; notifikasi tiap langkah", async () => {
   const before = (await notifs(U1)).length;
   const o = await rpc(U1, "create_order", { p_package_id: FOR_SALE });
-  await expectError(rpc(U2, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
-  await rpc(U1, "confirm_payment", { p_order_id: o.id });
-  await rpc(U1, "confirm_payment", { p_order_id: o.id }); // klik ganda: tanpa notifikasi ganda
+  await expectError(rpc(U1, "confirm_payment", { p_order_id: o.id }), /permission denied/);
+  await expectError(confirmPayment(U2, o.id), /ORDER_NOT_PENDING/);
+  await confirmPayment(U1, o.id);
+  await confirmPayment(U1, o.id); // klik ganda: tanpa notifikasi ganda
   const r = await rpc(ADMIN, "admin_list_orders");
   assert.equal(r.orders[0].id, o.id, "yang menunggu verifikasi harus paling atas");
   assert.equal(r.orders[0].awaiting, true);
@@ -1039,13 +1046,13 @@ await test("confirm_payment → admin_approve_order membuka akses; notifikasi ti
   ]);
   assert.ok(n.every((x) => x.href === `/bayar/${o.id}`));
   assert.equal((await notifs(U2)).filter((x) => x.href === `/bayar/${o.id}`).length, 0, "notifikasi bocor ke peserta lain");
-  await expectError(rpc(U1, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+  await expectError(confirmPayment(U1, o.id), /ORDER_NOT_PENDING/);
 });
 await test("admin_reject_order: hanya pending; order ditolak tetap bisa diverifikasi belakangan", async () => {
   const o = await rpc(U1, "create_order", { p_bundle_id: BUNDLE });
   await rpc(ADMIN, "admin_reject_order", { p_order_id: o.id });
   await expectError(rpc(ADMIN, "admin_reject_order", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
-  await expectError(rpc(U1, "confirm_payment", { p_order_id: o.id }), /ORDER_NOT_PENDING/);
+  await expectError(confirmPayment(U1, o.id), /ORDER_NOT_PENDING/);
   assert.ok((await notifs(U1)).some((x) => x.title === "Pembayaran belum kami terima"));
   assert.notEqual((await rpc(U1, "create_order", { p_bundle_id: BUNDLE })).id, o.id, "order ditolak dipakai ulang");
   await rpc(ADMIN, "admin_approve_order", { p_order_id: o.id });
@@ -1328,6 +1335,53 @@ await test("paket hemat: hanya isi saat membeli; isi diganti tidak menambah akse
   assert.ok((await rpc(H, "create_order", { p_bundle_id: HEMAT })).id, "isi baru tidak bisa dibeli");
   // Masih bisa naik ke Paket TryOut.
   assert.equal((await rpc(H, "create_order", { p_bundle_id: BUNDLE })).amount, 49000);
+});
+
+console.log("\nKeamanan");
+await test("semua tabel ber-RLS; anon/authenticated tanpa TRUNCATE dkk.", async () => {
+  const { rows } = await db.query(`
+    select c.relname, c.relrowsecurity as rls,
+           has_table_privilege('anon', c.oid, 'TRUNCATE, TRIGGER, REFERENCES, MAINTAIN')
+             or has_table_privilege('authenticated', c.oid, 'TRUNCATE, TRIGGER, REFERENCES, MAINTAIN') as extra,
+           has_table_privilege('anon', c.oid, 'INSERT, UPDATE, DELETE') as anon_write
+    from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')`);
+  assert.ok(rows.length > 20);
+  assert.deepEqual(rows.filter((r) => !r.rls || r.extra || r.anon_write), []);
+  await expectError(asAnon((tx) => tx.query(`truncate public.packages cascade`)), /permission denied/);
+  await expectError(asUser(U1, (tx) => tx.query(`truncate public.orders cascade`)), /permission denied/);
+  await expectError(asUser(U1, (tx) => tx.query(`delete from public.orders`)), /permission denied/);
+  // Tabel yang dibuat migrasi berikutnya juga aman.
+  await db.exec(`create table public._uji (id int)`);
+  await expectError(asAnon((tx) => tx.query(`truncate public._uji`)), /permission denied/);
+  await db.exec(`drop table public._uji`);
+});
+await test("fungsi: daftar publik tetap, internal tertutup, search_path terkunci, tanpa SQL dinamis", async () => {
+  const { rows } = await db.query(`
+    select p.proname as name, p.prosrc as src, coalesce(p.proconfig::text, '') as cfg,
+           has_function_privilege('anon', p.oid, 'execute') as anon,
+           has_function_privilege('authenticated', p.oid, 'execute') as auth
+    from pg_proc p where p.pronamespace = 'public'::regnamespace`);
+  const names = (list) => list.map((r) => r.name).sort();
+  assert.deepEqual(names(rows.filter((r) => r.anon)), [
+    "get_event_status", "get_leaderboard", "is_admin", "public_recent_activity",
+  ]);
+  assert.deepEqual(names(rows.filter((r) => r.auth && (r.name.startsWith("_") || r.name === "fulfill_order"))), []);
+  assert.deepEqual(names(rows.filter((r) => !r.cfg.includes("search_path="))), []);
+  assert.deepEqual(names(rows.filter((r) => /\bexecute\b/i.test(r.src))), []);
+  assert.deepEqual(names(rows.filter((r) => r.name.startsWith("admin_") && !r.src.includes("is_admin()"))), []);
+});
+await test("payload SQL injection diperlakukan sebagai teks biasa", async () => {
+  const count = async () => (await db.query(`select count(*)::int as n from public.profiles`)).rows[0].n;
+  const before = await count();
+  for (const p of ["'; drop table public.profiles; --", "' or '1'='1", "%' union select * from auth.users --"]) {
+    assert.equal((await rpc(ADMIN, "admin_list_users", { p_search: p })).total, 0);
+    await rpc(ADMIN, "admin_list_orders", { p_search: p });
+    await rpc(ADMIN, "admin_list_affiliates", { p_search: p });
+    assert.equal(await rpc(U2, "claim_referral", { p_code: p }), false);
+    await asUser(U2, (tx) => tx.query(`update public.profiles set full_name = $1 where id = $2`, [p, U2]));
+    assert.equal((await db.query(`select full_name from public.profiles where id = $1`, [U2])).rows[0].full_name, p);
+  }
+  assert.equal(await count(), before);
 });
 
 console.log(`\nSemua ${passed} uji lulus.`);

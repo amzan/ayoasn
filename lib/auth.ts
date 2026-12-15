@@ -62,8 +62,11 @@ export async function requireAdmin(): Promise<SessionUser> {
 /** Hanya izinkan redirect ke path internal (cegah open redirect). */
 export function safeNextPath(next: string | string[] | null | undefined, fallback = "/dashboard"): string {
   const value = Array.isArray(next) ? next[0] : next;
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
-    return fallback;
-  }
-  return value;
+  if (!value?.startsWith("/")) return fallback;
+  // Dinilai seperti browser: tab/baris baru dibuang dan garis miring terbalik dianggap "/",
+  // sehingga "/<tab>/evil.com" pun terbaca sebagai situs luar.
+  const base = "https://internal.invalid";
+  const url = URL.canParse(value, base) ? new URL(value, base) : null;
+  if (url?.origin !== base || url.pathname.startsWith("//")) return fallback;
+  return url.pathname + url.search + url.hash;
 }

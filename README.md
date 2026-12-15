@@ -59,6 +59,9 @@ scripts/test-import.mts  Uji parser import Excel/CSV & template
   per paket (jumlah soal, passing grade, poin benar). LULUS hanya jika semua subtes memenuhi ambang batas.
 - Kunci, bobot TKP, dan pembahasan baru keluar lewat `get_attempt_review` setelah ujian selesai.
 - Leaderboard menyamarkan nama (mis. "Budi S.").
+- **SQL injection:** semua query lewat PostgREST/RPC berparameter dan tidak ada SQL dinamis. `npm run test:db` gagal
+  bila ada tabel tanpa RLS, fungsi baru yang terbuka untuk publik, hak `TRUNCATE` untuk peserta, atau SQL dinamis.
+- Header keamanan (CSP, HSTS, anti-iframe) diatur di `next.config.ts`. Tag GTM dari domain baru harus ditambahkan ke CSP.
 - Semua RPC admin memeriksa `is_admin()` di dalam fungsi; Server Action juga memeriksa peran admin sebelum memanggilnya.
 - Admin wajib verifikasi dua langkah (TOTP): `is_admin()` hanya benar untuk sesi `aal2`, dan `/admin`
   mengarahkan ke `/mfa` sampai kode dari aplikasi authenticator dimasukkan.
@@ -176,6 +179,24 @@ where user_id = (select id from auth.users where email = 'email-anda@gmail.com')
 | `npm run test:import` | Uji parser import Excel/CSV dan template |
 | `npm run test:exam` | Uji antrean simpan jawaban & pemisah rumus |
 | `npm test` | Semua uji |
+| `npm run backup` | Cadangan terenkripsi database + gambar produksi (lihat di bawah) |
+
+## Cadangan & pemulihan
+
+Cadangan di luar Supabase adalah pertahanan utama bila data dihapus atau disandera (ransomware, akun dibobol).
+Butuh `npx supabase login` + `npx supabase link`; database produksi hanya dibaca.
+
+```powershell
+$env:BACKUP_PASSWORD = "kata sandi panjang"   # minimal 12 karakter; simpan di password manager
+npm run backup                                # → backups/ayoasn-<waktu>.enc dan backups/gambar/
+node scripts/backup.mjs restore backups/ayoasn-<waktu>.enc   # → file .sql
+```
+
+- Jalankan rutin (mis. tiap hari) dan **salin `backups/` ke tempat yang tidak selalu tersambung** (flashdisk,
+  cloud lain). Tanpa kata sandinya, file `.enc` tidak bisa dibuka siapa pun, termasuk Anda.
+- Memulihkan: terapkan migrasi ke project baru (`npx supabase db push`), jalankan file `.sql` hasil `restore`
+  dengan `psql`, lalu unggah isi `backups/gambar/` ke bucket `question-images`. File `.sql` berisi data pribadi
+  tanpa enkripsi: hapus setelah selesai. Bila alamat project berubah, URL gambar soal perlu disesuaikan.
 
 ## Deploy (cPanel, Setup Node.js App)
 

@@ -18,6 +18,8 @@ import { COLUMN_ALIASES, MAX_IMPORT_ROWS, normalizeHeader, type SheetRecord } fr
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 /** File .xlsx boleh lebih besar karena bisa memuat gambar. */
 export const MAX_XLSX_BYTES = 20 * 1024 * 1024;
+/** Batas isi .xlsx setelah diekstrak, agar file kecil yang mengembang (zip bomb) tidak menghabiskan memori server. */
+export const MAX_UNZIPPED_BYTES = 150 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 /** Placeholder URL (domain .invalid tidak pernah ada) untuk gambar yang belum diunggah. */
 export const EMBEDDED_IMAGE_PREFIX = "https://gambar-excel.invalid/";
@@ -73,6 +75,11 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
   } catch {
     throw new ImportFileError(UNREADABLE);
   }
+  const unzipped = Object.values(zip.files).reduce(
+    (sum, f) => sum + ((f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0),
+    0,
+  );
+  if (unzipped > MAX_UNZIPPED_BYTES) throw new ImportFileError("Isi file Excel terlalu besar setelah diekstrak.");
   const sheets = await listSheets(zip);
   // Pakai sheet bernama "Soal" bila ada, selain itu sheet pertama.
   const target = sheets.find((s) => s.name === "Soal") ?? sheets[0];

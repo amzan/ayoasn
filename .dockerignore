@@ -1,5 +1,6 @@
 node_modules
 .next
+backups
 .git
 .env*
 !.env.example

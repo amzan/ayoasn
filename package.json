@@ -8,6 +8,7 @@
     "build:cpanel": "next build && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/",
     "start": "next start",
     "lint": "eslint",
+    "backup": "node scripts/backup.mjs",
     "test:db": "node scripts/test-db.mjs",
     "typecheck": "tsc --noEmit",
     "test:import": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-import.mts",

@@ -250,6 +250,14 @@ await test("file salah format / kosong / rusak ditolak dengan pesan jelas", asyn
   await assert.rejects(readSpreadsheet(enc("subtes,soal\n"), "a.csv"), /Tidak ada baris data/);
 });
 
+await test("zip bomb ditolak sebelum diekstrak", async () => {
+  const zip = await JSZip.loadAsync(await buildXlsxTemplate());
+  zip.file("xl/media/besar.bin", new Uint8Array(160 * 1024 * 1024));
+  const bomb = await zip.generateAsync({ type: "arraybuffer", compression: "DEFLATE" });
+  assert.ok(bomb.byteLength < 1024 * 1024);
+  await assert.rejects(readImportFile(bomb, "soal.xlsx"), /terlalu besar setelah diekstrak/);
+});
+
 console.log("\nSkema form");
 await test("questionSchema: normalisasi TKP/TWK & URL berbahaya ditolak", () => {
   const ok = questionSchema.parse({

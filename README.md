@@ -193,6 +193,19 @@ npm run backup                                # → backups/ayoasn-<waktu>.enc d
 node scripts/backup.mjs restore backups/ayoasn-<waktu>.enc   # → file .sql
 ```
 
+### Cadangan harian otomatis (Windows → Google Drive)
+
+```powershell
+winget install Rclone.Rclone      # sekali saja, lalu buka terminal baru
+powershell -ExecutionPolicy Bypass -File scripts\backup-harian.ps1 -FolderDrive "<tautan folder Drive>"
+```
+
+Skrip menanyakan kata sandi, membuka browser untuk izin Google Drive, lalu memasang jadwal "AyoASN Backup Harian"
+(pukul 21.00, ubah dengan `-Jam`). Komputer harus menyala dan login; jadwal yang terlewat dikejar saat menyala lagi.
+Gagal → muncul peringatan. Catatan: `%LOCALAPPDATA%\AyoASN\backup.log`. Di Drive tidak ada yang dihapus otomatis.
+
+### Catatan
+
 - Jalankan rutin (mis. tiap hari) dan **salin `backups/` ke tempat yang tidak selalu tersambung** (flashdisk,
   cloud lain). Tanpa kata sandinya, file `.enc` tidak bisa dibuka siapa pun, termasuk Anda.
 - Memulihkan: terapkan migrasi ke project baru (`npx supabase db push`), jalankan file `.sql` hasil `restore`

@@ -49,13 +49,14 @@ async function Payment({
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("id, amount, status, created_at, paid_at, confirmed_at, bundle_id, package:packages(title), bundle:bundles(title)")
+    .select("id, amount, discount_amount, status, created_at, paid_at, confirmed_at, bundle_id, package:packages(title), bundle:bundles(title)")
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
   const order = data as unknown as {
     id: string;
     amount: number;
+    discount_amount: number;
     status: "pending" | "paid" | "rejected";
     paid_at: string | null;
     confirmed_at: string | null;
@@ -123,7 +124,7 @@ async function Payment({
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="text-sm text-slate-500">Pembayaran untuk</p>
         <h1 className="text-lg font-bold">{item}</h1>
-        <p className="mt-3 text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(order.amount)}</p>
+        <Amount amount={order.amount} discount={order.discount_amount} />
         <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
 
         <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
@@ -159,7 +160,7 @@ async function Payment({
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-slate-500">Pembayaran untuk</p>
       <h1 className="text-lg font-bold">{item}</h1>
-      <p className="mt-3 text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(order.amount)}</p>
+      <Amount amount={order.amount} discount={order.discount_amount} />
 
       <div className="mt-5 rounded-xl border border-slate-200 p-4">
         <p className="mb-2 text-center text-sm font-bold tracking-widest text-slate-700">QRIS</p>
@@ -202,3 +203,20 @@ async function Payment({
 
 const fmt = (d: Date) =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(d);
+
+/** Nominal tagihan; bila ada diskon acara (Tryout Akbar), tampilkan harga awal yang dicoret. */
+function Amount({ amount, discount }: { amount: number; discount: number }) {
+  return (
+    <div className="mt-3">
+      {discount > 0 && (
+        <p className="text-sm text-slate-500">
+          <span className="line-through">{rupiah(amount + discount)}</span>{" "}
+          <span className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-brand-900">
+            Diskon Tryout Akbar {Math.round((discount / (amount + discount)) * 100)}% (−{rupiah(discount)})
+          </span>
+        </p>
+      )}
+      <p className="text-3xl font-extrabold tabular-nums text-brand-700">{rupiah(amount)}</p>
+    </div>
+  );
+}

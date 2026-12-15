@@ -1,0 +1,313 @@
+import Link from "next/link";
+import { cache, Suspense } from "react";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { LiveRefresh } from "@/components/LiveRefresh";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SubmitButton } from "@/components/SubmitButton";
+import { isSupabaseConfigured } from "@/lib/env";
+import { messageForCode } from "@/lib/errors";
+import { type EventStatus, formatEventDate, formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
+import type { Leaderboard } from "@/lib/exam/types";
+import { pageMeta } from "@/lib/seo";
+import { createClient } from "@/lib/supabase/server";
+import { startExam } from "../ujian/actions";
+import { registerToAkbar } from "./actions";
+
+export const metadata = pageMeta(
+  "/toakbar",
+  "Tryout Akbar 2026: Tes SKD Online Se-Indonesia (Gratis)",
+  "Ikuti Tryout Akbar SKD CPNS 2026 se-Indonesia, Sabtu 19 Desember 2026 pukul 15.00–20.00 WIB. Gratis, kuota terbatas 500 peserta, peringkat langsung, dan diskon 10% untuk semua tryout.",
+);
+
+/** Satu panggilan RPC per request, dipakai panel pendaftaran & peringkat. */
+const loadEvent = cache(async () => getEventStatus(await createClient(), TO_AKBAR_ID));
+
+const LIVE_REFRESH_MS = 30_000;
+const PLACEHOLDER = <div className="h-72 animate-pulse rounded-2xl bg-white/10" />;
+
+export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
+  return (
+    <>
+      <SiteHeader />
+      <main className="flex-1">
+        <section className="relative overflow-hidden bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -left-24 top-0 size-[30rem] rounded-full bg-accent-400/20 blur-3xl"
+          />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[1.1fr_1fr]">
+            <div>
+              <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
+                Gratis · Se-Indonesia
+              </p>
+              <h1 className="text-3xl leading-tight font-extrabold sm:text-5xl">Tryout Akbar 2026</h1>
+              <p className="mt-2 text-xl font-semibold text-accent-300 sm:text-2xl">Tes SKD Online Se-Indonesia</p>
+              <p className="mt-4 max-w-xl text-brand-100">
+                Uji kesiapanmu bersama peserta dari seluruh Indonesia dalam simulasi CAT SKD: 110 soal TWK, TIU, dan TKP
+                dalam 100 menit. Peringkat tampil secara langsung, dan setiap peserta yang menyelesaikan tryout
+                mendapat diskon 10% untuk semua tryout di AyoASN.
+              </p>
+            </div>
+            <Suspense fallback={PLACEHOLDER}>
+              <RegistrationPanel searchParams={searchParams} />
+            </Suspense>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-4 py-14">
+          <h2 className="text-2xl font-bold">Cara ikut</h2>
+          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { t: "Masuk dengan Google", b: "Login memakai akun Google masing-masing. Satu akun untuk satu peserta." },
+              { t: "Daftar", b: "Klaim kursimu sebelum kuota 500 peserta habis. Pendaftaran gratis." },
+              {
+                t: "Kerjakan tepat waktu",
+                b: "Sabtu, 19 Desember 2026, dibuka pukul 15.00–20.00 WIB. Satu kali kesempatan, 100 menit sejak mulai.",
+              },
+              { t: "Cek peringkat & klaim diskon", b: "Lihat posisimu di peringkat langsung, lalu nikmati diskon 10%." },
+            ].map((s, i) => (
+              <li key={s.t} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <span className="flex size-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                  {i + 1}
+                </span>
+                <h3 className="mt-3 font-semibold">{s.t}</h3>
+                <p className="mt-2 text-sm text-slate-600">{s.b}</p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-8 rounded-2xl border border-accent-200 bg-accent-50 p-5 sm:p-6">
+            <h3 className="text-lg font-bold text-brand-900">Bonus diskon 10% untuk semua tryout</h3>
+            <p className="mt-2 text-sm text-slate-700">
+              Setelah selesai mengerjakan Tryout Akbar, kamu otomatis mendapat potongan 10% untuk pembelian semua
+              tryout di AyoASN, baik paket satuan maupun bundel. Tidak perlu kode promo: diskon langsung terpotong di
+              halaman pembayaran, berlaku sampai Sabtu, 26 Desember 2026 pukul 23.59 WIB.
+            </p>
+          </div>
+        </section>
+
+        <section className="bg-white">
+          <div className="mx-auto max-w-3xl px-4 py-14">
+            <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}>
+              <LiveLeaderboard />
+            </Suspense>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
+  const [ev, params] = await Promise.all([loadEvent(), searchParams]);
+  if (!ev) {
+    return <Card>Informasi Tryout Akbar segera hadir.</Card>;
+  }
+  const left = Math.max(0, ev.quota - ev.registered);
+  const error = typeof params.error === "string" ? params.error : null;
+
+  return (
+    <Card>
+      <dl className="grid grid-cols-2 gap-4 text-sm">
+        <div className="col-span-2">
+          <dt className="text-slate-500">Jadwal</dt>
+          <dd className="text-lg font-bold text-slate-900">{formatEventDate(ev.starts_at)}</dd>
+          <dd className="font-semibold text-brand-700">
+            Dibuka {formatEventTime(ev.starts_at)}–{formatEventTime(ev.ends_at)} WIB
+          </dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Peserta terdaftar</dt>
+          <dd className="text-lg font-bold tabular-nums text-slate-900">
+            {ev.registered.toLocaleString("id-ID")}/{ev.quota.toLocaleString("id-ID")}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Sisa kuota</dt>
+          <dd className="text-lg font-bold tabular-nums text-slate-900">{left.toLocaleString("id-ID")} kursi</dd>
+        </div>
+      </dl>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+        <div
+          className="h-full rounded-full bg-accent-400"
+          style={{ width: `${Math.min(100, (ev.registered / ev.quota) * 100)}%` }}
+        />
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {messageForCode(error)}
+        </p>
+      )}
+      {params.daftar === "ok" && ev.me?.registered && !error && (
+        <p role="status" className="mt-5 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+          Pendaftaran berhasil. Sampai jumpa di Tryout Akbar!
+        </p>
+      )}
+
+      <div className="mt-5">
+        <Action ev={ev} full={left === 0} />
+      </div>
+      {/* Tombol mulai muncul sendiri saat acara dibuka. */}
+      {ev.phase === "upcoming" && <LiveRefresh at={ev.starts_at} />}
+    </Card>
+  );
+}
+
+function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
+  const me = ev.me;
+  const until = ev.discount_until ? `${formatEventDate(ev.discount_until)} pukul ${formatEventTime(ev.discount_until)} WIB` : null;
+
+  if (me?.attempt_id && me.attempt_status !== "in_progress") {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-slate-700">Kamu sudah menyelesaikan Tryout Akbar. Terima kasih sudah ikut!</p>
+        {me.discount_percent > 0 && (
+          <p className="rounded-lg bg-accent-50 px-3 py-2 text-sm text-brand-900">
+            <strong>Diskon {me.discount_percent}% aktif</strong> untuk semua tryout
+            {until && <> sampai {until}</>}. Potongan terpasang otomatis saat pembayaran.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/hasil/${me.attempt_id}`}
+            className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-brand-700"
+          >
+            Lihat hasil
+          </Link>
+          <Link
+            href="/dashboard/katalog"
+            className="rounded-xl bg-accent-400 px-4 py-2.5 text-sm font-bold text-brand-900 hover:bg-accent-300"
+          >
+            Pakai diskon
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (ev.phase === "ended") {
+    return <p className="text-sm text-slate-700">Tryout Akbar 2026 sudah berakhir. Lihat hasil akhirnya di peringkat di bawah.</p>;
+  }
+
+  if (!me) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-700">Masuk dengan akun Google kamu untuk mendaftar.</p>
+        <GoogleSignInButton next="/toakbar" disabled={!isSupabaseConfigured} />
+      </div>
+    );
+  }
+
+  if (!me.registered) {
+    if (full) return <p className="text-sm font-semibold text-red-700">Maaf, kuota 500 peserta sudah penuh.</p>;
+    return (
+      <form action={registerToAkbar}>
+        <SubmitButton
+          pendingText="Mendaftarkan…"
+          className="w-full rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300 disabled:opacity-60"
+        >
+          Daftar sekarang (gratis)
+        </SubmitButton>
+      </form>
+    );
+  }
+
+  if (ev.phase === "upcoming") {
+    return (
+      <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+        <strong>Kamu sudah terdaftar.</strong> Tombol mulai muncul di halaman ini pada {formatEventDate(ev.starts_at)} pukul{" "}
+        {formatEventTime(ev.starts_at)} WIB.
+      </p>
+    );
+  }
+
+  if (!ev.package_id) {
+    return <p className="text-sm text-slate-700">Soal sedang disiapkan. Muat ulang halaman ini sebentar lagi.</p>;
+  }
+  return (
+    <form action={startExam.bind(null, ev.package_id, "/toakbar")}>
+      <SubmitButton
+        pendingText="Menyiapkan soal…"
+        className="w-full rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300 disabled:opacity-60"
+      >
+        {me.attempt_status === "in_progress" ? "Lanjutkan Tryout Akbar" : "Mulai Tryout Akbar"}
+      </SubmitButton>
+      <p className="mt-2 text-center text-xs text-slate-500">110 soal · 100 menit · satu kali kesempatan</p>
+    </form>
+  );
+}
+
+function Card({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-2xl bg-white p-6 text-slate-900 shadow-xl sm:p-7">{children}</div>;
+}
+
+async function LiveLeaderboard() {
+  const ev = await loadEvent();
+  const live = ev?.phase === "open";
+  let lb: Leaderboard | null = null;
+  if (ev?.package_id) {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("get_leaderboard", { p_package_id: ev.package_id, p_limit: 50 });
+    if (error) throw new Error("Gagal memuat peringkat.");
+    lb = data as Leaderboard;
+  }
+  const meListed = lb?.entries.some((e) => e.is_me);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-2xl font-bold">Peringkat langsung</h2>
+        {live && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-bold text-red-600">
+            <span className="size-2 animate-pulse rounded-full bg-red-500" />
+            LIVE
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-slate-500">
+        {lb
+          ? `${lb.total_participants.toLocaleString("id-ID")} peserta selesai · diperbarui otomatis selama acara berlangsung`
+          : "Peringkat tampil di sini begitu Tryout Akbar dimulai."}
+      </p>
+
+      {lb && lb.entries.length > 0 && (
+        <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full text-sm">
+            <thead className="border-b bg-slate-50 text-left text-xs text-slate-500">
+              <tr>
+                <th className="px-3 py-2">#</th>
+                <th className="px-3 py-2">Nama</th>
+                <th className="hidden px-3 py-2 text-right sm:table-cell">TWK</th>
+                <th className="hidden px-3 py-2 text-right sm:table-cell">TIU</th>
+                <th className="hidden px-3 py-2 text-right sm:table-cell">TKP</th>
+                <th className="px-3 py-2 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {[...lb.entries, ...(lb.me && !meListed ? [lb.me] : [])].map((e, i) => (
+                <tr key={i} className={e.is_me ? "bg-accent-50 font-semibold" : ""}>
+                  <td className="px-3 py-2 tabular-nums">{e.rank}</td>
+                  <td className="px-3 py-2">
+                    {e.name}
+                    {e.is_me && " (kamu)"}
+                  </td>
+                  <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_twk}</td>
+                  <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tiu}</td>
+                  <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tkp}</td>
+                  <td className="px-3 py-2 text-right font-bold tabular-nums">{e.score_total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {lb && lb.entries.length === 0 && (
+        <p className="mt-5 rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">Belum ada peserta yang selesai.</p>
+      )}
+      {live && <LiveRefresh intervalMs={LIVE_REFRESH_MS} />}
+    </div>
+  );
+}

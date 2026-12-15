@@ -17,6 +17,13 @@ const MESSAGES: Record<string, string> = {
   TIME_UP: "Waktu ujian telah habis.",
   INVALID_QUESTION: "Soal tidak valid untuk ujian ini.",
   INVALID_OPTION: "Pilihan jawaban tidak valid.",
+  // Acara (Tryout Akbar)
+  EVENT_NOT_FOUND: "Acara tidak ditemukan.",
+  EVENT_FULL: "Maaf, kuota peserta sudah penuh.",
+  EVENT_NOT_REGISTERED: "Daftar dulu di halaman Tryout Akbar untuk mengikuti tryout ini.",
+  EVENT_NOT_OPEN: "Tryout Akbar belum dibuka. Kembali lagi sesuai jadwal.",
+  EVENT_CLOSED: "Tryout Akbar sudah ditutup.",
+  EVENT_ALREADY_DONE: "Kamu sudah mengerjakan Tryout Akbar. Setiap peserta hanya punya satu kesempatan.",
   // Admin
   INVALID_QUESTION_DATA: "Data soal tidak valid.",
   INVALID_PACKAGE_DATA: "Data paket tidak valid.",

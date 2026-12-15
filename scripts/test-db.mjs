@@ -1156,5 +1156,89 @@ await test("admin_list_packages menandai paket latihan", async () => {
   assert.equal(list.find((p) => p.id === DEMO).is_practice, false);
 });
 
+
+console.log("\nTryout Akbar (acara)");
+const AKBAR = "20000000-0000-4000-8000-0000000000ab";
+const PROMO = "20000000-0000-4000-8000-0000000000ac";
+const EV = "toakbar-2026";
+await test("acara toakbar-2026 terpasang; status publik tanpa data peserta", async () => {
+  await db.exec(`
+    insert into public.packages (id, category_id, slug, title, is_published)
+    values ('${AKBAR}', '10000000-0000-4000-8000-000000000002', 'tryout-akbar-2026', 'Tryout Akbar 2026', true);
+    insert into public.package_sections (package_id, subtest, sort_order, question_count, passing_grade)
+    select '${AKBAR}', subtest, sort_order, question_count, passing_grade from public.package_sections where package_id = '${DEMO}';
+    insert into public.package_questions (package_id, question_id, position)
+    select '${AKBAR}', question_id, position from public.package_questions where package_id = '${DEMO}';
+    insert into public.packages (id, category_id, slug, title, is_premium, price, is_published)
+    values ('${PROMO}', '10000000-0000-4000-8000-000000000002', 'promo-akbar', 'Promo', true, 12000, true);
+    update public.events set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where id = '${EV}';
+  `);
+  const st = await asAnon(async (tx) => (await tx.query(`select public.get_event_status($1) as r`, [EV])).rows[0].r);
+  assert.deepEqual([st.phase, st.quota, st.registered, st.package_id, st.discount_percent, st.me], ["upcoming", 500, 0, AKBAR, 10, null]);
+  assert.equal(await asAnon(async (tx) => (await tx.query(`select public.get_event_status('tidak-ada') as r`)).rows[0].r), null);
+  await expectError(asAnon((tx) => tx.query(`select public.register_event($1)`, [EV])), /permission denied/);
+});
+await test("belum daftar → EVENT_NOT_REGISTERED; daftar idempoten; kuota penuh → EVENT_FULL", async () => {
+  await expectError(rpc(U1, "start_attempt", { p_package_id: AKBAR }), /EVENT_NOT_REGISTERED/);
+  await db.exec(`update public.events set quota = 1 where id = '${EV}'`);
+  await rpc(U1, "register_event", { p_event_id: EV });
+  await rpc(U1, "register_event", { p_event_id: EV });
+  await expectError(rpc(U2, "register_event", { p_event_id: EV }), /EVENT_FULL/);
+  await expectError(rpc(U1, "register_event", { p_event_id: "tidak-ada" }), /EVENT_NOT_FOUND/);
+  const me = (await rpc(U1, "get_event_status", { p_event_id: EV })).me;
+  assert.deepEqual([me.registered, me.attempt_id, me.discount_percent], [true, null, 0]);
+  const { rows } = await asUser(U2, (tx) => tx.query(`select * from public.event_registrations`));
+  assert.equal(rows.length, 0, "peserta lain bisa melihat pendaftaran");
+  await expectError(
+    asUser(U2, (tx) => tx.query(`insert into public.event_registrations (event_id, user_id) values ($1, $2)`, [EV, U2])),
+    /permission denied/,
+  );
+  await db.exec(`update public.events set quota = 500 where id = '${EV}'`);
+});
+await test("di luar jam acara ditolak; di jam acara bisa mulai, hanya sekali", async () => {
+  await expectError(rpc(U1, "start_attempt", { p_package_id: AKBAR }), /EVENT_NOT_OPEN/);
+  await db.exec(`update public.events set starts_at = now() - interval '1 hour', ends_at = now() + interval '1 hour' where id = '${EV}'`);
+  assert.equal((await rpc(U1, "get_event_status", { p_event_id: EV })).phase, "open");
+  const id = await rpc(U1, "start_attempt", { p_package_id: AKBAR });
+  assert.equal(await rpc(U1, "start_attempt", { p_package_id: AKBAR }), id, "tidak melanjutkan percobaan berjalan");
+  // Jam acara berakhir saat ujian berjalan: tetap bisa dilanjutkan.
+  await db.exec(`update public.events set ends_at = now() - interval '1 second' where id = '${EV}'`);
+  assert.equal(await rpc(U1, "start_attempt", { p_package_id: AKBAR }), id);
+  await db.exec(`update public.events set ends_at = now() + interval '1 hour' where id = '${EV}'`);
+  await rpc(U1, "submit_attempt", { p_attempt_id: id });
+  await expectError(rpc(U1, "start_attempt", { p_package_id: AKBAR }), /EVENT_ALREADY_DONE/);
+  const me = (await rpc(U1, "get_event_status", { p_event_id: EV })).me;
+  assert.deepEqual([me.attempt_id, me.attempt_status, me.discount_percent], [id, "submitted", 10]);
+  const lb = await rpc(U1, "get_leaderboard", { p_package_id: AKBAR });
+  assert.equal(lb.me.rank, 1);
+});
+await test("diskon 10% otomatis di create_order (paket & bundel) sampai discount_until", async () => {
+  const o = await rpc(U1, "create_order", { p_package_id: PROMO });
+  assert.deepEqual([o.amount, o.discount_amount], [10800, 1200]);
+  const row = (await db.query(`select amount, discount_amount from public.orders where id = $1`, [o.id])).rows[0];
+  assert.deepEqual([row.amount, row.discount_amount], [10800, 1200]);
+  // Bundel: peserta baru (U1 sudah memiliki bundel dari uji sebelumnya).
+  const U3 = "a0000000-0000-4000-8000-0000000000a9";
+  await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${U3}', 'dewi@example.test', '{"full_name":"Dewi"}')`);
+  await rpc(U3, "register_event", { p_event_id: EV });
+  await rpc(U3, "submit_attempt", { p_attempt_id: await rpc(U3, "start_attempt", { p_package_id: AKBAR }) });
+  const b = await rpc(U3, "create_order", { p_bundle_id: BUNDLE });
+  const price = (await db.query(`select price from public.bundles where id = $1`, [BUNDLE])).rows[0].price;
+  assert.deepEqual([b.amount, b.discount_amount], [price - Math.round(price / 10), Math.round(price / 10)]);
+  // Peserta yang belum menyelesaikan TO Akbar membayar harga penuh.
+  assert.equal((await rpc(U2, "create_order", { p_package_id: PROMO })).amount, 12000);
+  await db.exec(`update public.events set discount_until = now() - interval '1 second' where id = '${EV}'`);
+  const full = await rpc(U1, "create_order", { p_package_id: PROMO });
+  assert.deepEqual([full.amount, full.discount_amount], [12000, 0]);
+  assert.notEqual(full.id, o.id, "order berdiskon dipakai ulang setelah diskon berakhir");
+  await expectError(rpc(U1, "_event_discount", { p_user_id: U1 }), /permission denied/);
+});
+await test("pendaftaran ditutup setelah acara berakhir; admin bebas menguji paket acara", async () => {
+  await db.exec(`update public.events set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where id = '${EV}'`);
+  await expectError(rpc(U2, "register_event", { p_event_id: EV }), /EVENT_CLOSED/);
+  assert.equal((await rpc(U2, "get_event_status", { p_event_id: EV })).phase, "ended");
+  assert.ok(await rpc(ADMIN, "start_attempt", { p_package_id: AKBAR }));
+});
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

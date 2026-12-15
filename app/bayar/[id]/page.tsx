@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -8,10 +7,10 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
-import { isMayarConfigured, syncPendingOrders } from "@/lib/mayar";
-import { qrisImage, rupiah } from "@/lib/payments";
+import { syncPendingOrders } from "@/lib/mayar";
+import { rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { confirmPayment, payWithMayar } from "../actions";
+import { payWithMayar } from "../actions";
 
 export const metadata: Metadata = { title: "Pembayaran", robots: { index: false, follow: false } };
 
@@ -49,7 +48,7 @@ async function Payment({
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("id, amount, discount_amount, status, created_at, paid_at, confirmed_at, bundle_id, package:packages(title), bundle:bundles(title)")
+    .select("id, amount, discount_amount, status, created_at, paid_at, confirmed_at, package:packages(title), bundle:bundles(title)")
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
@@ -60,7 +59,6 @@ async function Payment({
     status: "pending" | "paid" | "rejected";
     paid_at: string | null;
     confirmed_at: string | null;
-    bundle_id: string | null;
     package: { title: string } | null;
     bundle: { title: string } | null;
   };
@@ -98,6 +96,7 @@ async function Payment({
     );
   }
 
+  // Order lama yang dikonfirmasi peserta lewat QRIS manual (sudah tidak dipakai).
   if (order.confirmed_at) {
     const deadline = new Date(new Date(order.confirmed_at).getTime() + 86_400_000);
     return (
@@ -119,83 +118,17 @@ async function Payment({
     );
   }
 
-  if (isMayarConfigured()) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm text-slate-500">Pembayaran untuk</p>
-        <h1 className="text-lg font-bold">{item}</h1>
-        <Amount amount={order.amount} discount={order.discount_amount} />
-        <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
-
-        <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-          <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
-          <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
-          <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
-        </ol>
-
-        {typeof error === "string" && (
-          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-            {messageForCode(error)}
-          </p>
-        )}
-
-        <form action={payWithMayar.bind(null, order.id)} className="mt-6">
-          <SubmitButton
-            pendingText="Membuka pembayaran…"
-            className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
-          >
-            Bayar sekarang
-          </SubmitButton>
-        </form>
-        {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}
-        <a href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">
-          Sudah bayar? Cek status
-        </a>
-      </div>
-    );
-  }
-
-  const qr = qrisImage(order.amount);
-  if (!qr) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm text-slate-500">Pembayaran untuk</p>
-        <h1 className="text-lg font-bold">{item}</h1>
-        <Amount amount={order.amount} discount={order.discount_amount} />
-        <p role="alert" className="mt-5 rounded-lg bg-accent-50 px-3 py-2 text-sm text-brand-900">
-          {messageForCode("PAYMENT_UNAVAILABLE")}
-        </p>
-        <p className="mt-2 text-xs text-slate-500">No. order {orderNo}</p>
-      </div>
-    );
-  }
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-slate-500">Pembayaran untuk</p>
       <h1 className="text-lg font-bold">{item}</h1>
       <Amount amount={order.amount} discount={order.discount_amount} />
-
-      <div className="mt-5 rounded-xl border border-slate-200 p-4">
-        <p className="mb-2 text-center text-sm font-bold tracking-widest text-slate-700">QRIS</p>
-        <Image
-          src={qr}
-          alt={`Kode QRIS sebesar ${rupiah(order.amount)}`}
-          width={900}
-          height={900}
-          priority
-          className="mx-auto h-auto w-full max-w-64"
-        />
-        <p className="mt-2 text-center text-xs text-slate-500">No. order {orderNo}</p>
-        <a href={qr} download className="mt-1 block text-center text-xs font-medium text-brand-600 hover:underline">
-          Unduh gambar QRIS
-        </a>
-      </div>
+      <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
 
       <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-        <li>Buka aplikasi e-wallet atau mobile banking yang mendukung QRIS.</li>
-        <li>Pindai kode di atas (atau unggah gambarnya), pastikan nominalnya {rupiah(order.amount)}.</li>
-        <li>Setelah membayar, tekan tombol <strong>Konfirmasi pembayaran</strong> di bawah.</li>
-        <li>Admin memverifikasi dan membuka akses paket paling lambat 1×24 jam.</li>
+        <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
+        <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
+        <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
       </ol>
 
       {typeof error === "string" && (
@@ -204,12 +137,18 @@ async function Payment({
         </p>
       )}
 
-      <form action={confirmPayment.bind(null, order.id)} className="mt-6">
-        <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
-          Konfirmasi pembayaran
-        </button>
+      <form action={payWithMayar.bind(null, order.id)} className="mt-6">
+        <SubmitButton
+          pendingText="Membuka pembayaran…"
+          className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
+        >
+          Bayar sekarang
+        </SubmitButton>
       </form>
-      <p className="mt-2 text-center text-xs text-slate-500">Tekan hanya setelah pembayaran berhasil.</p>
+      {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}
+      <a href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">
+        Sudah bayar? Cek status
+      </a>
     </div>
   );
 }

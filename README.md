@@ -247,12 +247,9 @@ Uji dulu di sandbox: akun & kunci dari [web.mayar.io](https://web.mayar.io), `MA
 dan `NEXT_PUBLIC_SITE_URL=http://localhost:3000` agar peserta kembali ke server lokal. Untuk produksi kosongkan
 `MAYAR_API_URL` dan pakai kunci dari web.mayar.id.
 
-## Pembayaran QRIS manual (cadangan)
+## Verifikasi pembayaran manual (admin)
 
-Dipakai otomatis bila `MAYAR_API_KEY` atau `SUPABASE_SECRET_KEY` kosong. QRIS statis: `public/images/pembayaran/qris-tryout-49000.jpeg` untuk bundel (Rp49.000) dan
-`qris-premium-12000.jpeg` untuk paket eceran (Rp12.000; samakan **Harga** paket premium dengan nominal ini). Alur:
-`create_order` → peserta memindai QR dan membayar → menekan **Konfirmasi pembayaran** (`confirm_payment`) →
-admin mencocokkan mutasi di **Admin → Transaksi** lalu **Verifikasi** (`admin_approve_order` → `fulfill_order`,
-akses aktif selamanya) atau **Tolak** (`admin_reject_order`). Janji ke peserta: akses dibuka paling lambat 1×24 jam
-sejak konfirmasi. Setiap langkah membuat notifikasi peserta (trigger `orders_notify`), tampil di lonceng header dan
-`/notifikasi`.
+Bila pembayaran sudah masuk di Mayar tetapi akses belum terbuka, buka **Admin → Transaksi** lalu **Verifikasi**
+(`admin_approve_order` → `fulfill_order`, akses aktif selamanya) atau **Tolak** (`admin_reject_order`). Setiap langkah
+membuat notifikasi peserta (trigger `orders_notify`), tampil di lonceng header dan `/notifikasi`. `confirm_payment` dan
+`orders.confirmed_at` adalah sisa alur QRIS manual yang sudah dihapus; hanya dipakai untuk menampilkan order lama.

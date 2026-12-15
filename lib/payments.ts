@@ -1,4 +1,4 @@
-// Pembelian paket: bundel ("Paket TryOut" & "Paket Hemat Tryout") dan QRIS statis (cadangan bila Mayar belum dikonfigurasi, lihat lib/mayar.ts).
+// Pembelian paket: bundel "Paket TryOut" & "Paket Hemat Tryout". Pembayarannya lewat Mayar (lib/mayar.ts).
 import type { createClient } from "@/lib/supabase/server";
 
 /** Bundel bawaan (lihat migrasi 20261205000010_bundles.sql). */
@@ -6,10 +6,6 @@ export const BUNDLE_ID = "30000000-0000-4000-8000-000000000001";
 /** Paket Hemat Tryout: pembeli hanya mendapat isi saat membeli (migrasi 20261215000030_paket_hemat.sql). */
 export const HEMAT_BUNDLE_ID = "30000000-0000-4000-8000-000000000002";
 export const BUNDLE_FALLBACK_PRICE = 49000;
-
-/** Gambar QRIS statis bernominal tetap, jadi dipilih menurut nominal tagihan (undefined bila tidak ada yang cocok). */
-export const qrisImage = (amount: number): string | undefined =>
-  ({ 49000: "/images/pembayaran/qris-tryout-49000.jpeg", 12000: "/images/pembayaran/qris-premium-12000.jpeg" })[amount];
 
 export const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 

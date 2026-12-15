@@ -30,7 +30,7 @@ const STEPS = [
 const FAQ = [
   {
     q: "Apakah AyoASN gratis?",
-    a: "Ya, paket bertanda Gratis bisa dikerjakan siapa saja setelah masuk. Paket Premium diaktifkan oleh admin.",
+    a: "Ya, paket bertanda Gratis bisa dikerjakan siapa saja setelah masuk. Paket Premium terbuka otomatis setelah pembayaran diterima.",
   },
   {
     q: "Apa bedanya dengan ujian SKD resmi?",

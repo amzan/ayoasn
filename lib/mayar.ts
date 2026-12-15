@@ -11,7 +11,7 @@ const mayarHeaders = () => ({
   "Content-Type": "application/json",
 });
 
-/** Kunci belum lengkap = halaman bayar memakai QRIS statis dengan verifikasi manual. */
+/** Kunci belum lengkap = pembayaran tidak tersedia (PAYMENT_UNAVAILABLE). */
 export const isMayarConfigured = () => Boolean(process.env.SUPABASE_SECRET_KEY && process.env.MAYAR_API_KEY);
 
 /** Masa berlaku tautan bayar, sekaligus rentang order yang dicek ulang oleh syncPendingOrders. */

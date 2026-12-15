@@ -66,12 +66,3 @@ export async function payWithMayar(orderId: string) {
     : null;
   redirect(url ?? `/bayar/${o.id}?error=PAYMENT_UNAVAILABLE`);
 }
-
-/** QRIS statis (Mayar belum dikonfigurasi): peserta menyatakan sudah membayar; admin memverifikasi lalu membuka akses (maks. 1×24 jam). */
-export async function confirmPayment(orderId: string) {
-  if (!(await getSessionUser())) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("confirm_payment", { p_order_id: orderId });
-  if (error) redirect(`/bayar/${orderId}?error=${rpcErrorCode(error) ?? "UNKNOWN"}`);
-  redirect(`/bayar/${orderId}`);
-}

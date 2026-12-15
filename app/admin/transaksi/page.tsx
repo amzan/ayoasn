@@ -55,9 +55,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/tra
       {pushKey && <PushToggle publicKey={pushKey} />}
       <div className="mb-4">
         <Notice tone="info">
-          Pembayaran lewat Mayar lunas otomatis. Untuk order berstatus <b>Dikonfirmasi</b> (QRIS manual), cocokkan nominal
-          &amp; waktu di mutasi, lalu tekan <b>Verifikasi</b> untuk membuka akses (paling lambat 1×24 jam sejak konfirmasi),
-          atau <b>Tolak</b> bila pembayaran tidak ditemukan. Peserta menerima notifikasi untuk keduanya.
+          Pembayaran lewat Mayar lunas otomatis. Pakai <b>Verifikasi</b> hanya bila pembayaran sudah masuk di Mayar tetapi
+          akses belum terbuka, atau <b>Tolak</b> untuk membatalkan order. Peserta menerima notifikasi untuk keduanya.
         </Notice>
       </div>
 

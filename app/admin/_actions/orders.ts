@@ -6,7 +6,7 @@ import { fail, forbidden, getAdminClient } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
 import { pushPaidOrder } from "@/lib/push";
 
-/** Pembayaran sudah dicek di mutasi QRIS: lunasi order dan buka akses paket. */
+/** Pembayaran sudah dicek manual (mis. di dashboard Mayar): lunasi order dan buka akses paket. */
 export async function approveOrder(orderId: string): Promise<ActionResult> {
   const admin = await getAdminClient();
   if (!admin) return forbidden();

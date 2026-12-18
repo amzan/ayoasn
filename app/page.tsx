@@ -7,6 +7,7 @@ import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
+import { formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BUNDLE_FALLBACK_PRICE, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
@@ -116,6 +117,10 @@ export default function HomePage() {
             </Parallax>
           </div>
         </section>
+
+        <Suspense fallback={null}>
+          <TryoutAkbarBar />
+        </Suspense>
 
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Kenapa AyoASN?</h2>
@@ -405,5 +410,50 @@ async function Packages() {
       </Link>
     )}
     </>
+  );
+}
+
+async function TryoutAkbarBar() {
+  const supabase = await createClient();
+  const ev = await getEventStatus(supabase, TO_AKBAR_ID).catch(() => null);
+  if (!ev || ev.phase === "ended") return null;
+
+  const tanggal = new Date(ev.starts_at).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+  const pukul = `${formatEventTime(ev.starts_at)} - ${formatEventTime(ev.ends_at)} WIB`;
+  const kuota = `${ev.registered.toLocaleString("id-ID")}/${ev.quota.toLocaleString("id-ID")}`;
+
+  return (
+    <section aria-label="Tryout Akbar" className="border-b border-accent-200 bg-accent-50">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-lg font-extrabold text-brand-900">Tryout Akbar Akan Segera Dimulai</h2>
+          <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
+            <div>
+              <dt className="inline font-medium text-slate-500">Tanggal: </dt>
+              <dd className="inline font-semibold text-slate-900">{tanggal}</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-slate-500">Pukul: </dt>
+              <dd className="inline font-semibold text-slate-900">{pukul}</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-slate-500">Kuota peserta: </dt>
+              <dd className="inline font-semibold tabular-nums text-slate-900">{kuota}</dd>
+            </div>
+          </dl>
+        </div>
+        <Link
+          href="/toakbar"
+          className="inline-flex shrink-0 items-center justify-center rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-700"
+        >
+          Ikut Tryout Akbar
+        </Link>
+      </div>
+    </section>
   );
 }

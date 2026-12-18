@@ -113,6 +113,7 @@ export interface AttemptReview {
 export interface LeaderboardEntry {
   rank: number;
   name: string;
+  formation: string | null;
   avatar_url: string | null;
   score_total: number;
   score_twk: number;

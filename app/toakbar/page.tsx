@@ -301,7 +301,8 @@ async function LiveLeaderboard() {
             <thead className="border-b bg-slate-50 text-left text-xs text-slate-500">
               <tr>
                 <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">Nama</th>
+                <th className="px-3 py-2">Nama Lengkap</th>
+                <th className="px-3 py-2">Formasi</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TWK</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TIU</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TKP</th>
@@ -316,6 +317,7 @@ async function LiveLeaderboard() {
                     {e.name}
                     {e.is_me && " (kamu)"}
                   </td>
+                  <td className="px-3 py-2 text-slate-600">{e.formation ?? "–"}</td>
                   <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_twk}</td>
                   <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tiu}</td>
                   <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tkp}</td>

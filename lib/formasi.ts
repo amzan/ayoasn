@@ -128,3 +128,23 @@ export async function getFormasi() {
   if (!cache) throw new Error("Data formasi belum tersedia.");
   return cache;
 }
+
+const FALLBACK_MINISTRIES = LOGOS.map(([name]) => name)
+  .filter((name) => /^kementerian\b/i.test(name))
+  .sort((a, b) => a.localeCompare(b, "id"));
+
+/** Daftar unik nama kementerian dari database formasi SSCASN (urut abjad). */
+export async function getFormasiMinistries(): Promise<string[]> {
+  try {
+    const { data } = await getFormasi();
+    const set = new Set<string>();
+    for (const row of data) {
+      const name = row.instansi.trim();
+      if (/^kementerian\b/i.test(name)) set.add(name);
+    }
+    if (set.size > 0) return [...set].sort((a, b) => a.localeCompare(b, "id"));
+  } catch {
+    // Gunakan daftar kementerian bawaan bila API SSCASN sedang tidak terjangkau.
+  }
+  return FALLBACK_MINISTRIES;
+}

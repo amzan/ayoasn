@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Peringkat", robots: { index: false, 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Publik: nama peserta sudah disamarkan oleh get_leaderboard.
+// Publik: menampilkan nama lengkap & formasi peserta dari get_leaderboard.
 export default function LeaderboardPage({ params }: PageProps<"/peringkat/[id]">) {
   return (
     <>
@@ -34,6 +34,7 @@ function Row({ e }: { e: LeaderboardEntry }) {
         {e.name}
         {e.is_me && " (kamu)"}
       </td>
+      <td className="px-3 py-2 text-slate-600">{e.formation ?? "–"}</td>
       <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_twk}</td>
       <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tiu}</td>
       <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{e.score_tkp}</td>
@@ -74,7 +75,8 @@ async function Board({ params }: { params: PageProps<"/peringkat/[id]">["params"
             <thead className="border-b text-left text-xs text-slate-500">
               <tr>
                 <th className="px-3 py-2">#</th>
-                <th className="px-3 py-2">Nama</th>
+                <th className="px-3 py-2">Nama Lengkap</th>
+                <th className="px-3 py-2">Formasi</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TWK</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TIU</th>
                 <th className="hidden px-3 py-2 text-right sm:table-cell">TKP</th>

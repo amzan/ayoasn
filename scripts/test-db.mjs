@@ -409,14 +409,36 @@ await test("contoh hitung SKD: TWK 18 benar, TIU 20 benar/2 kosong, TKP 20×5+15
 });
 
 console.log("\nLeaderboard");
-await test("peringkat skor terbaik per peserta, nama disamarkan", async () => {
+await test("peringkat skor terbaik per peserta, menampilkan nama lengkap & formasi", async () => {
   const lb = await rpc(U1, "get_leaderboard", { p_package_id: DEMO, p_limit: 10 });
   assert.equal(lb.total_participants, 2);
-  assert.deepEqual(lb.entries.map((e) => [e.rank, e.name, e.score_total]), [[1, "Citra", 550], [2, "Budi S.", 360]]);
+  assert.deepEqual(lb.entries.map((e) => [e.rank, e.name, e.score_total]), [[1, "Citra", 550], [2, "Budi Santoso", 360]]);
   assert.equal(lb.me.rank, 2);
   assert.ok(!JSON.stringify(lb).includes("user_id"));
   const anon = await asAnon(async (tx) => (await tx.query(`select public.get_leaderboard($1) as r`, [DEMO])).rows[0].r);
   assert.equal(anon.me, null);
+});
+await test("start_attempt menyimpan nama lengkap, formasi & ekspektasi skor dan muncul di peringkat", async () => {
+  const aForm = await rpc(U1, "start_attempt", {
+    p_package_id: DEMO,
+    p_full_name: "Budi Santoso Baru",
+    p_formation: "Kementerian Keuangan",
+    p_expected_score: 450,
+  });
+  await rpc(U1, "submit_attempt", { p_attempt_id: aForm });
+  const { rows } = await db.query(
+    `select full_name, formation, expected_score from public.attempts where id = $1`,
+    [aForm],
+  );
+  assert.deepEqual(rows[0], {
+    full_name: "Budi Santoso Baru",
+    formation: "Kementerian Keuangan",
+    expected_score: 450,
+  });
+  const lb = await rpc(U1, "get_leaderboard", { p_package_id: DEMO, p_limit: 10 });
+  assert.equal(lb.me.name, "Budi Santoso Baru");
+  assert.equal(lb.me.formation, "Kementerian Keuangan");
+  await db.query(`update public.profiles set full_name = 'Budi Santoso' where id = $1`, [U1]);
 });
 
 console.log("\nPaket premium & pengacakan");

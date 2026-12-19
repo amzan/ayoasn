@@ -2,10 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { ActionForm, SubmitButton } from "@/components/admin/ActionForm";
+import { ParticipantShareActions } from "@/components/admin/ParticipantShareActions";
 import { SectionProgress } from "@/components/admin/SectionProgress";
-import { Badge, Card, Field, inputClass, Notice, PageHeader } from "@/components/admin/ui";
+import {
+  Badge,
+  buttonClass,
+  Card,
+  EmptyState,
+  Field,
+  formatDate,
+  inputClass,
+  Notice,
+  PageHeader,
+  Pagination,
+} from "@/components/admin/ui";
+import { pageParam, param } from "@/lib/admin/queries";
 import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
+import { SITE_URL } from "@/lib/env";
 import { formatEventDate, formatEventTime, getEventStatus, TO_AKBAR_ID, toWibInput } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 import { autofillPackage, setPackagePublished } from "../_actions/packages";
@@ -19,12 +33,39 @@ const PHASE = {
   ended: { label: "Selesai", tone: "slate" },
 } as const;
 
-export default async function ToAkbarAdminPage() {
+const ATTEMPT_STATUS = {
+  in_progress: { label: "Sedang mengerjakan", tone: "amber" },
+  submitted: { label: "Selesai", tone: "green" },
+  expired: { label: "Waktu habis", tone: "slate" },
+} as const;
+
+const PAGE_SIZE = 25;
+
+interface EventParticipant {
+  user_id: string;
+  email: string | null;
+  full_name: string | null;
+  registered_at: string;
+  attempt_id: string | null;
+  attempt_status: "in_progress" | "submitted" | "expired" | null;
+}
+
+export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/admin/toakbar">) {
   await requireAdmin();
+  const sp = await searchParams;
+  const q = param(sp.q);
+  const page = pageParam(sp.page);
+
   const supabase = await createClient();
-  const [ev, { data: event }] = await Promise.all([
+  const [ev, { data: event }, { data: regData, error: regError }] = await Promise.all([
     getEventStatus(supabase, TO_AKBAR_ID),
     supabase.from("events").select("package_slug").eq("id", TO_AKBAR_ID).maybeSingle(),
+    supabase.rpc("admin_list_event_registrations", {
+      p_event_id: TO_AKBAR_ID,
+      p_search: q || null,
+      p_limit: PAGE_SIZE,
+      p_offset: (page - 1) * PAGE_SIZE,
+    }),
   ]);
   if (!ev || !event) {
     return (
@@ -50,6 +91,20 @@ export default async function ToAkbarAdminPage() {
   const end = toWibInput(ev.ends_at);
   const until = toWibInput(ev.discount_until);
   const phase = PHASE[ev.phase];
+  const { total: totalParticipants = 0, participants = [] } = (regData ?? {}) as {
+    total?: number;
+    participants?: EventParticipant[];
+  };
+  const pageCount = Math.max(1, Math.ceil(totalParticipants / PAGE_SIZE));
+  const scheduleText = `${formatEventDate(ev.starts_at)}, ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
+  const simulationUrl = `${SITE_URL}/toakbar`;
+  const hrefFor = (p: number) => {
+    const qs = new URLSearchParams();
+    if (q) qs.set("q", q);
+    if (p > 1) qs.set("page", String(p));
+    const s = qs.toString();
+    return s ? `/admin/toakbar?${s}#peserta` : "/admin/toakbar#peserta";
+  };
 
   return (
     <>
@@ -192,6 +247,94 @@ export default async function ToAkbarAdminPage() {
             </div>
           </Card>
         </ActionForm>
+
+        <div id="peserta">
+          <Card>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-semibold">Daftar peserta terdaftar</h2>
+              <p className="text-sm text-slate-500">
+                {totalParticipants.toLocaleString("id-ID")} peserta{q ? ` cocok dengan "${q}"` : ""}. Kirim link
+                simulasi (<code className="rounded bg-slate-100 px-1 py-0.5 text-xs">{simulationUrl}</code>) ke peserta
+                melalui WhatsApp, Email, atau salin pesan.
+              </p>
+            </div>
+            <form action="/admin/toakbar#peserta" className="flex gap-2">
+              <input
+                name="q"
+                defaultValue={q}
+                placeholder="Cari nama atau email…"
+                aria-label="Cari peserta Tryout Akbar"
+                className={`${inputClass} sm:w-64`}
+              />
+              <button type="submit" className={buttonClass.secondary}>
+                Cari
+              </button>
+            </form>
+          </div>
+
+          {regError && <Notice tone="error">Gagal memuat daftar peserta.</Notice>}
+          {!regError && participants.length === 0 && (
+            <EmptyState>{q ? "Tidak ada peserta yang cocok." : "Belum ada peserta yang mendaftar."}</EmptyState>
+          )}
+
+          {!regError && participants.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <th className="py-2.5 pr-4">Peserta</th>
+                    <th className="py-2.5 pr-4">Terdaftar</th>
+                    <th className="py-2.5 pr-4">Status pengerjaan</th>
+                    <th className="py-2.5">Kirim link simulasi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {participants.map((p) => {
+                    const st = p.attempt_status ? ATTEMPT_STATUS[p.attempt_status] : null;
+                    return (
+                      <tr key={p.user_id} className="align-top">
+                        <td className="py-3 pr-4">
+                          <div className="font-medium text-slate-900">{p.full_name || "(tanpa nama)"}</div>
+                          <div className="text-xs text-slate-500">{p.email || "-"}</div>
+                        </td>
+                        <td className="whitespace-nowrap py-3 pr-4 text-xs text-slate-600">
+                          {formatDate(p.registered_at, true)}
+                        </td>
+                        <td className="py-3 pr-4">
+                          {st ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone={st.tone}>{st.label}</Badge>
+                              {p.attempt_id && p.attempt_status !== "in_progress" && (
+                                <Link href={`/hasil/${p.attempt_id}`} className="text-xs text-brand-600 hover:underline">
+                                  Hasil ↗
+                                </Link>
+                              )}
+                            </div>
+                          ) : (
+                            <Badge tone="slate">Belum mulai</Badge>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          <ParticipantShareActions
+                            name={p.full_name}
+                            email={p.email}
+                            eventTitle={ev.title}
+                            scheduleText={scheduleText}
+                            simulationUrl={simulationUrl}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <Pagination page={page} pageCount={pageCount} hrefFor={hrefFor} />
+          </Card>
+        </div>
       </div>
     </>
   );

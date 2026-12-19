@@ -10,9 +10,9 @@ import { SITE_URL } from "@/lib/env";
 import { formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { BUNDLE_FALLBACK_PRICE, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
+import { BUNDLE_ID, listActiveBundles, rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { buyBundle, buyHematBundle, buyPackage } from "./bayar/actions";
+import { buyBundleById, buyPackage } from "./bayar/actions";
 import { startExam } from "./ujian/actions";
 
 const FEATURES = [
@@ -224,11 +224,11 @@ function Check({ children }: { children: React.ReactNode }) {
 
 async function Plans() {
   const supabase = await createClient();
-  const [bundle, hematBundle] = await Promise.all([getBundle(supabase), getBundle(supabase, HEMAT_BUNDLE_ID)]);
-  const hemat = hematBundle?.packageIds.size ? hematBundle : null;
-  const price = bundle?.price ?? BUNDLE_FALLBACK_PRICE;
+  const bundles = await listActiveBundles(supabase);
+  const cols = bundles.length >= 2 ? "sm:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2";
+
   return (
-    <div className={`mt-6 grid gap-4 ${hemat ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+    <div className={`mt-6 grid gap-4 ${cols}`}>
       <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 className="font-semibold">Paket TryOut Gratis</h3>
         <p className="mt-2 text-3xl font-extrabold">Rp0</p>
@@ -243,50 +243,57 @@ async function Plans() {
           Mulai gratis
         </Link>
       </div>
-      {hemat && (
-        <div className="flex flex-col rounded-2xl border border-brand-200 bg-white p-6 shadow-sm">
-          <h3 className="font-semibold">{hemat.title}</h3>
-          <p className="mt-2 text-3xl font-extrabold">{rupiah(hemat.price)}</p>
-          <ul className="mt-4 flex-1 space-y-2 text-sm text-slate-700">
-            <Check>
-              <span>
-                Akses {hemat.packageIds.size} tryout premium
-                <span className="mt-0.5 block text-xs text-slate-500">{hemat.packageTitles.join(", ")}</span>
+      {bundles.map((b) => {
+        const featured = b.id === BUNDLE_ID || b.grantsNewPackages;
+        return (
+          <div
+            key={b.id}
+            className={
+              featured
+                ? "relative flex flex-col rounded-2xl bg-brand-700 p-6 text-white shadow-lg ring-2 ring-accent-400"
+                : "flex flex-col rounded-2xl border border-brand-200 bg-white p-6 shadow-sm"
+            }
+          >
+            {featured && (
+              <span className="absolute -top-3 right-6 rounded-full bg-accent-400 px-3 py-0.5 text-xs font-bold text-brand-900">
+                Paling lengkap
               </span>
-            </Check>
-            <Check>Simulasi CAT seperti asli</Check>
-            <Check>Fitur peringkat</Check>
-            <Check>Akses soal seumur hidup</Check>
-          </ul>
-          <form action={buyHematBundle} className="mt-6">
-            <button type="submit" className="w-full rounded-lg bg-brand-600 py-2.5 font-bold text-white hover:bg-brand-700">
-              Pilih paket
-            </button>
-          </form>
-        </div>
-      )}
-      <div className="relative flex flex-col rounded-2xl bg-brand-700 p-6 text-white shadow-lg ring-2 ring-accent-400">
-        <span className="absolute -top-3 right-6 rounded-full bg-accent-400 px-3 py-0.5 text-xs font-bold text-brand-900">
-          Paling lengkap
-        </span>
-        <h3 className="font-semibold">Paket TryOut {rupiah(price)}</h3>
-        <p className="mt-2 text-3xl font-extrabold">{rupiah(price)}</p>
-        <ul className="mt-4 flex-1 space-y-2 text-sm text-brand-50">
-          <Check>Akses lebih dari 10 paket soal</Check>
-          <Check>Simulasi CAT seperti asli</Check>
-          <Check>Fitur peringkat</Check>
-          <Check>Akses soal seumur hidup</Check>
-        </ul>
-        {bundle ? (
-          <form action={buyBundle} className="mt-6">
-            <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
-              Pilih paket
-            </button>
-          </form>
-        ) : (
-          <p className="mt-6 rounded-lg bg-white/10 py-2.5 text-center text-sm">Segera hadir</p>
-        )}
-      </div>
+            )}
+            <h3 className="font-semibold">{b.title}</h3>
+            <p className="mt-2 text-3xl font-extrabold">{rupiah(b.price)}</p>
+            {b.description && (
+              <p className={`mt-2 text-sm ${featured ? "text-brand-100" : "text-slate-600"}`}>{b.description}</p>
+            )}
+            <ul className={`mt-4 flex-1 space-y-2 text-sm ${featured ? "text-brand-50" : "text-slate-700"}`}>
+              {b.packageIds.size > 0 && (
+                <Check>
+                  <span>
+                    Akses {b.packageIds.size} paket tryout
+                    <span className={`mt-0.5 block text-xs ${featured ? "text-brand-200" : "text-slate-500"}`}>
+                      {b.packageTitles.join(", ")}
+                    </span>
+                  </span>
+                </Check>
+              )}
+              <Check>Simulasi CAT seperti asli</Check>
+              <Check>Fitur peringkat</Check>
+              <Check>Akses soal seumur hidup</Check>
+            </ul>
+            <form action={buyBundleById.bind(null, b.id)} className="mt-6">
+              <button
+                type="submit"
+                className={
+                  featured
+                    ? "w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300"
+                    : "w-full rounded-lg bg-brand-600 py-2.5 font-bold text-white hover:bg-brand-700"
+                }
+              >
+                Pilih paket
+              </button>
+            </form>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -11,24 +11,56 @@ export const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
-/** Harga & isi bundel (null bila bundel dinonaktifkan). */
-export async function getBundle(supabase: Client, id: string = BUNDLE_ID) {
-  const { data } = await supabase
-    .from("bundles")
-    .select("id, title, description, price, bundle_packages(package_id, package:packages(title))")
-    .eq("id", id)
-    .maybeSingle();
-  if (!data) return null;
+export interface PublicBundle {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  grantsNewPackages: boolean;
+  packageIds: Set<string>;
+  packageTitles: string[];
+}
+
+function mapBundleRow(data: {
+  id: string;
+  title: string;
+  description?: string | null;
+  price: number;
+  grants_new_packages?: boolean;
+  bundle_packages: unknown;
+}): PublicBundle {
   // package null = paket belum terbit (disembunyikan RLS).
-  const items = data.bundle_packages as unknown as { package_id: string; package: { title: string } | null }[];
+  const items = (data.bundle_packages ?? []) as { package_id: string; package: { title: string } | null }[];
   return {
-    id: data.id as string,
-    title: data.title as string,
-    description: (data.description as string | null) ?? "",
-    price: data.price as number,
+    id: data.id,
+    title: data.title,
+    description: data.description ?? "",
+    price: data.price,
+    grantsNewPackages: Boolean(data.grants_new_packages),
     packageIds: new Set(items.map((b) => b.package_id)),
     packageTitles: items
       .flatMap((b) => b.package?.title ?? [])
       .sort((a, b) => a.localeCompare(b, "id", { numeric: true })),
   };
+}
+
+/** Harga & isi bundel (null bila bundel dinonaktifkan). */
+export async function getBundle(supabase: Client, id: string = BUNDLE_ID) {
+  const { data } = await supabase
+    .from("bundles")
+    .select("id, title, description, price, grants_new_packages, bundle_packages(package_id, package:packages(title))")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  return mapBundleRow(data);
+}
+
+/** Semua bundel aktif untuk halaman publik, diurutkan dari yang paling lama/utama. */
+export async function listActiveBundles(supabase: Client): Promise<PublicBundle[]> {
+  const { data } = await supabase
+    .from("bundles")
+    .select("id, title, description, price, grants_new_packages, bundle_packages(package_id, package:packages(title))")
+    .eq("is_active", true)
+    .order("created_at", { ascending: true });
+  return (data ?? []).map(mapBundleRow);
 }

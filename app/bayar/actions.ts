@@ -20,6 +20,14 @@ export async function buyPackage(packageId: string) {
   await order({ p_package_id: packageId });
 }
 
+/** Beli bundel berdasarkan ID → halaman pembayaran. */
+export async function buyBundleById(bundleId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bundleId)) {
+    redirect("/dashboard?error=NOT_FOR_SALE");
+  }
+  await order({ p_bundle_id: bundleId });
+}
+
 /** Beli bundel "Paket TryOut" → halaman pembayaran. */
 export async function buyBundle() {
   await order({ p_bundle_id: BUNDLE_ID });

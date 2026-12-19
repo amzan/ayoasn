@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
@@ -36,6 +36,7 @@ export async function saveBundle(bundleId: string | null, formData: FormData): P
     p_grants_new_packages: grantsNew,
   });
   if (error) return fail(error);
+  revalidatePath("/");
   refresh();
   return { ok: true, message: bundleId ? "Paket bundel disimpan." : "Bundel baru ditambahkan." };
 }

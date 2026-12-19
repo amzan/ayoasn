@@ -15,7 +15,7 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 export async function getBundle(supabase: Client, id: string = BUNDLE_ID) {
   const { data } = await supabase
     .from("bundles")
-    .select("id, title, price, bundle_packages(package_id, package:packages(title))")
+    .select("id, title, description, price, bundle_packages(package_id, package:packages(title))")
     .eq("id", id)
     .maybeSingle();
   if (!data) return null;
@@ -24,6 +24,7 @@ export async function getBundle(supabase: Client, id: string = BUNDLE_ID) {
   return {
     id: data.id as string,
     title: data.title as string,
+    description: (data.description as string | null) ?? "",
     price: data.price as number,
     packageIds: new Set(items.map((b) => b.package_id)),
     packageTitles: items

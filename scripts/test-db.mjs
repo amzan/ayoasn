@@ -1359,6 +1359,43 @@ await test("paket hemat: hanya isi saat membeli; isi diganti tidak menambah akse
   assert.equal((await rpc(H, "create_order", { p_bundle_id: BUNDLE })).amount, 49000);
 });
 
+console.log("\nMedia Sosial");
+await test("admin_save_social_links: hanya admin, wajib https, kosong = null, dibaca anon", async () => {
+  await expectError(
+    rpc(U1, "admin_save_social_links", {
+      p_whatsapp: "https://whatsapp.com/channel/test",
+      p_instagram: "",
+      p_facebook: "",
+      p_threads: "",
+    }),
+    /FORBIDDEN/,
+  );
+  await expectError(
+    rpc(ADMIN, "admin_save_social_links", {
+      p_whatsapp: "http://whatsapp.com/channel/test",
+      p_instagram: "",
+      p_facebook: "",
+      p_threads: "",
+    }),
+    /social_whatsapp/,
+  );
+  await rpc(ADMIN, "admin_save_social_links", {
+    p_whatsapp: "https://whatsapp.com/channel/baru",
+    p_instagram: "https://www.instagram.com/ayoasn.id",
+    p_facebook: "",
+    p_threads: "https://www.threads.com/@ayoasn.id",
+  });
+  const row = await asAnon(async (tx) =>
+    (await tx.query(`select social_whatsapp, social_instagram, social_facebook, social_threads from public.app_settings`)).rows[0],
+  );
+  assert.deepEqual(row, {
+    social_whatsapp: "https://whatsapp.com/channel/baru",
+    social_instagram: "https://www.instagram.com/ayoasn.id",
+    social_facebook: null,
+    social_threads: "https://www.threads.com/@ayoasn.id",
+  });
+});
+
 console.log("\nKeamanan");
 await test("semua tabel ber-RLS; anon/authenticated tanpa TRUNCATE dkk.", async () => {
   const { rows } = await db.query(`

@@ -1,9 +1,12 @@
-import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { getEventStatus, TO_AKBAR_ID } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 
-export const dynamic = "force-dynamic";
+// Location relatif: di balik proxy (Helipod) origin server adalah 0.0.0.0:3000, bukan domain publik.
+function redirectTo(path: string) {
+  return new NextResponse(null, { status: 307, headers: { Location: path } });
+}
 
 /**
  * Tautan langsung menuju simulasi soal Tryout Akbar.
@@ -12,38 +15,38 @@ export const dynamic = "force-dynamic";
  * - Sudah selesai -> /hasil/[attemptId]
  * - Terdaftar & acara dibuka -> /ujian/persiapan/[packageId]?back=/toakbar
  */
-export default async function ToAkbarMulaiPage() {
+export async function GET() {
   const user = await getSessionUser();
   if (!user) {
-    redirect(`/login?next=${encodeURIComponent("/toakbar/mulai")}`);
+    return redirectTo(`/login?next=${encodeURIComponent("/toakbar/mulai")}`);
   }
 
   const supabase = await createClient();
   const ev = await getEventStatus(supabase, TO_AKBAR_ID);
   if (!ev || !ev.me) {
-    redirect("/toakbar");
+    return redirectTo("/toakbar");
   }
 
   if (!ev.me.registered) {
-    redirect("/toakbar?error=EVENT_NOT_REGISTERED");
+    return redirectTo("/toakbar?error=EVENT_NOT_REGISTERED");
   }
 
   if (ev.me.attempt_id) {
     if (ev.me.attempt_status === "in_progress") {
-      redirect(`/ujian/${ev.me.attempt_id}`);
+      return redirectTo(`/ujian/${ev.me.attempt_id}`);
     }
-    redirect(`/hasil/${ev.me.attempt_id}`);
+    return redirectTo(`/hasil/${ev.me.attempt_id}`);
   }
 
   if (ev.phase === "upcoming") {
-    redirect("/toakbar?error=EVENT_NOT_OPEN");
+    return redirectTo("/toakbar?error=EVENT_NOT_OPEN");
   }
   if (ev.phase === "ended") {
-    redirect("/toakbar?error=EVENT_CLOSED");
+    return redirectTo("/toakbar?error=EVENT_CLOSED");
   }
   if (!ev.package_id) {
-    redirect("/toakbar");
+    return redirectTo("/toakbar");
   }
 
-  redirect(`/ujian/persiapan/${ev.package_id}?back=${encodeURIComponent("/toakbar")}`);
+  return redirectTo(`/ujian/persiapan/${ev.package_id}?back=${encodeURIComponent("/toakbar")}`);
 }

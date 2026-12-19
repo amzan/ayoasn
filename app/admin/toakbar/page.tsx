@@ -97,7 +97,7 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
   };
   const pageCount = Math.max(1, Math.ceil(totalParticipants / PAGE_SIZE));
   const scheduleText = `${formatEventDate(ev.starts_at)}, ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
-  const simulationUrl = `${SITE_URL}/toakbar`;
+  const simulationUrl = `${SITE_URL}/toakbar/mulai`;
   const hrefFor = (p: number) => {
     const qs = new URLSearchParams();
     if (q) qs.set("q", q);

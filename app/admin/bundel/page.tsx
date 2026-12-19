@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { ActionButton } from "@/components/admin/ActionButton";
 import { ActionForm, SubmitButton } from "@/components/admin/ActionForm";
 import { Badge, Card, EmptyState, Field, inputClass, Notice, PageHeader } from "@/components/admin/ui";
 import { listPackagesBrief } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import { BUNDLE_ID, HEMAT_BUNDLE_ID } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
-import { saveBundle } from "../_actions/bundle";
+import { deleteBundle, saveBundle } from "../_actions/bundle";
 
 export const metadata: Metadata = { title: "Paket Bundel" };
 
@@ -171,10 +172,19 @@ export default async function BundlePage() {
           const note = BUILTIN_NOTES[bundle.id];
           return (
             <Card key={bundle.id}>
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold">{bundle.title}</h2>
-                <Badge tone={bundle.is_active ? "green" : "slate"}>{bundle.is_active ? "Aktif" : "Nonaktif"}</Badge>
-                {bundle.grants_new_packages && <Badge tone="brand">Auto-akses paket baru</Badge>}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-semibold">{bundle.title}</h2>
+                  <Badge tone={bundle.is_active ? "green" : "slate"}>{bundle.is_active ? "Aktif" : "Nonaktif"}</Badge>
+                  {bundle.grants_new_packages && <Badge tone="brand">Auto-akses paket baru</Badge>}
+                </div>
+                <ActionButton
+                  action={deleteBundle.bind(null, bundle.id)}
+                  variant="danger"
+                  confirmMessage={`Hapus bundel "${bundle.title}"? Bundel akan dihilangkan dari beranda publik.`}
+                >
+                  Hapus bundel
+                </ActionButton>
               </div>
               {note && <p className="mb-4 text-sm text-slate-500">{note}</p>}
               <BundleForm bundle={bundle} packages={packages} />

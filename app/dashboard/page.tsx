@@ -243,7 +243,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
                 {hemat.title} {rupiah(hemat.price)}
               </p>
               <p className="text-sm text-slate-600">
-                Akses {hemat.packageIds.size} tryout premium seumur hidup: {hemat.packageTitles.join(", ")}.
+                Akses {hemat.packageIds.size} tryout premium seumur hidup, lengkap dengan peringkat.
               </p>
             </div>
             <form action={buyHematBundle}>

@@ -265,16 +265,7 @@ async function Plans() {
               <p className={`mt-2 text-sm ${featured ? "text-brand-100" : "text-slate-600"}`}>{b.description}</p>
             )}
             <ul className={`mt-4 flex-1 space-y-2 text-sm ${featured ? "text-brand-50" : "text-slate-700"}`}>
-              {b.packageIds.size > 0 && (
-                <Check>
-                  <span>
-                    Akses {b.packageIds.size} paket tryout
-                    <span className={`mt-0.5 block text-xs ${featured ? "text-brand-200" : "text-slate-500"}`}>
-                      {b.packageTitles.join(", ")}
-                    </span>
-                  </span>
-                </Check>
-              )}
+              {b.packageIds.size > 0 && <Check>Akses {b.packageIds.size} paket tryout</Check>}
               <Check>Simulasi CAT seperti asli</Check>
               <Check>Fitur peringkat</Check>
               <Check>Akses soal seumur hidup</Check>

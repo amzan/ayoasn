@@ -40,3 +40,22 @@ export async function saveBundle(bundleId: string | null, formData: FormData): P
   refresh();
   return { ok: true, message: bundleId ? "Paket bundel disimpan." : "Bundel baru ditambahkan." };
 }
+
+/** Hapus bundel (atau nonaktifkan otomatis jika sudah ada riwayat transaksi). */
+export async function deleteBundle(bundleId: string): Promise<ActionResult> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  if (!UUID.safeParse(bundleId).success) return fail("Bundel tidak ditemukan.");
+
+  const { data, error } = await admin.supabase.rpc("admin_delete_bundle", { p_bundle_id: bundleId });
+  if (error) return fail(error);
+  revalidatePath("/");
+  refresh();
+  return {
+    ok: true,
+    message:
+      data === "archived"
+        ? "Bundel memiliki riwayat transaksi sehingga dinonaktifkan dan dihilangkan dari beranda."
+        : "Paket bundel dihapus.",
+  };
+}

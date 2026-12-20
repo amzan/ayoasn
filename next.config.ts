@@ -33,6 +33,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Server mandiri (.next/standalone/server.js) untuk hosting Node.js seperti cPanel.
   output: "standalone",
+  outputFileTracingIncludes: {
+    "/api/ebook/catatan-skd-2027": ["./lib/assets/catatan-belajar-skd-2027.pdf"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

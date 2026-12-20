@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   ORDER_NOT_FOUND: "Pesanan tidak ditemukan.",
   ORDER_NOT_PENDING: "Pesanan ini sudah diproses.",
   ORDER_EXPIRED: "Pesanan ini sudah kedaluwarsa. Buat pesanan baru dari dashboard.",
+  EBOOK_LOCKED: "Masuk dan selesaikan minimal 1 pembelian tryout premium atau bundel untuk mengunduh Catatan Belajar SKD 2027 secara gratis.",
   PAYMENT_UNAVAILABLE: "Pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.",
   PACKAGE_INCOMPLETE: "Paket ini belum siap dikerjakan (jumlah soal belum lengkap).",
   ATTEMPT_NOT_FOUND: "Data ujian tidak ditemukan.",

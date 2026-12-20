@@ -70,7 +70,11 @@ async function Notifications() {
         const cls = `block px-4 py-3 ${n.is_read ? "" : "bg-brand-50/50"}`;
         return (
           <li key={n.id}>
-            {n.href ? (
+            {n.href?.startsWith("/api/") ? (
+              <a href={n.href} download className={`${cls} hover:bg-slate-50`}>
+                {content}
+              </a>
+            ) : n.href ? (
               <Link href={n.href} className={`${cls} hover:bg-slate-50`}>
                 {content}
               </Link>

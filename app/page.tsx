@@ -3,12 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { type Activity, ActivityToast } from "@/components/ActivityToast";
 import { AutoSlider } from "@/components/AutoSlider";
+import { FlashSaleBanner } from "@/components/FlashSaleBanner";
 import { FreeEbookSection } from "@/components/FreeEbookSection";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
 import { formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
+import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BUNDLE_ID, listActiveBundles, rupiah } from "@/lib/payments";
@@ -125,6 +127,10 @@ export default function HomePage() {
 
         <FreeEbookSection />
 
+        <Suspense fallback={null}>
+          <FlashSaleBar />
+        </Suspense>
+
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Kenapa AyoASN?</h2>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -227,7 +233,8 @@ function Check({ children }: { children: React.ReactNode }) {
 
 async function Plans() {
   const supabase = await createClient();
-  const bundles = await listActiveBundles(supabase);
+  const [bundles, flashSettings] = await Promise.all([listActiveBundles(supabase), getFlashSaleSettings()]);
+  const flash = resolveActiveFlashSale(flashSettings);
   const cols = bundles.length >= 2 ? "sm:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2";
 
   return (
@@ -248,6 +255,7 @@ async function Plans() {
       </div>
       {bundles.map((b) => {
         const featured = b.id === BUNDLE_ID || b.grantsNewPackages;
+        const finalPrice = flash ? applyFlashSale(b.price, flash.discountPercent) : b.price;
         return (
           <div
             key={b.id}
@@ -263,7 +271,19 @@ async function Plans() {
               </span>
             )}
             <h3 className="font-semibold">{b.title}</h3>
-            <p className="mt-2 text-3xl font-extrabold">{rupiah(b.price)}</p>
+            <div className="mt-2 flex flex-wrap items-baseline gap-2">
+              <p className="text-3xl font-extrabold">{rupiah(finalPrice)}</p>
+              {flash && finalPrice < b.price && (
+                <>
+                  <span className={`text-sm line-through ${featured ? "text-brand-200" : "text-slate-400"}`}>
+                    {rupiah(b.price)}
+                  </span>
+                  <span className="rounded-full bg-accent-400 px-2 py-0.5 text-[11px] font-extrabold text-brand-950">
+                    -{flash.discountPercent}%
+                  </span>
+                </>
+              )}
+            </div>
             {b.description && (
               <p className={`mt-2 text-sm ${featured ? "text-brand-100" : "text-slate-600"}`}>{b.description}</p>
             )}
@@ -341,13 +361,17 @@ const HOME_TRYOUTS = 9;
 
 async function Packages() {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("packages")
-    .select("id, slug, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
-    .eq("is_published", true)
-    .eq("is_practice", false)
-    .eq("is_event", false)
-    .order("created_at", { ascending: false });
+  const [{ data }, flashSettings] = await Promise.all([
+    supabase
+      .from("packages")
+      .select("id, slug, title, description, is_premium, price, duration_minutes, package_sections(question_count)")
+      .eq("is_published", true)
+      .eq("is_practice", false)
+      .eq("is_event", false)
+      .order("created_at", { ascending: false }),
+    getFlashSaleSettings(),
+  ]);
+  const flash = resolveActiveFlashSale(flashSettings);
   const packages = (data ?? []) as {
     id: string;
     slug: string;
@@ -389,7 +413,7 @@ async function Packages() {
             {p.is_premium && p.price ? (
               <form action={buyPackage.bind(null, p.id)} className="flex-1">
                 <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 font-semibold text-brand-900 hover:bg-accent-300">
-                  Beli {rupiah(p.price)}
+                  Beli {rupiah(flash ? applyFlashSale(p.price, flash.discountPercent) : p.price)}
                 </button>
               </form>
             ) : (
@@ -412,6 +436,13 @@ async function Packages() {
     )}
     </>
   );
+}
+
+async function FlashSaleBar() {
+  const settings = await getFlashSaleSettings();
+  const active = resolveActiveFlashSale(settings);
+  if (!active) return null;
+  return <FlashSaleBanner title={active.title} discountPercent={active.discountPercent} endsAt={active.endsAt} />;
 }
 
 async function TryoutAkbarBar() {

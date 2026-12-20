@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { type Activity, ActivityToast } from "@/components/ActivityToast";
 import { AutoSlider } from "@/components/AutoSlider";
+import { FreeEbookSection } from "@/components/FreeEbookSection";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
@@ -121,6 +122,8 @@ export default function HomePage() {
         <Suspense fallback={null}>
           <TryoutAkbarBar />
         </Suspense>
+
+        <FreeEbookSection />
 
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Kenapa AyoASN?</h2>

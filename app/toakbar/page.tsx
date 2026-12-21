@@ -5,6 +5,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SubmitButton } from "@/components/SubmitButton";
+import { ToAkbarCountdown } from "@/components/ToAkbarCountdown";
 import { isSupabaseConfigured } from "@/lib/env";
 import { messageForCode } from "@/lib/errors";
 import {
@@ -168,6 +169,8 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
           style={{ width: `${Math.min(100, (ev.registered / ev.quota) * 100)}%` }}
         />
       </div>
+
+      <ToAkbarCountdown phase={ev.phase} startsAt={ev.starts_at} endsAt={ev.ends_at} />
 
       {error && (
         <p role="alert" className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

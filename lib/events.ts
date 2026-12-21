@@ -1,8 +1,17 @@
-// Acara tryout (lihat migrasi 20261215000027_tryout_akbar.sql). Jadwal, kuota & diskon ada di tabel events.
+// Acara tryout (lihat migrasi 20261215000027_tryout_akbar.sql & 20261221000040_toakbar_batches.sql).
 import type { createClient } from "@/lib/supabase/server";
 
-/** Tryout Akbar 2026 (halaman /toakbar). Paketnya: paket gratis ber-slug "tryout-akbar-2026". */
+/** ID bawaan Batch #1 Tryout Akbar 2026. */
 export const TO_AKBAR_ID = "toakbar-2026";
+
+export interface EventBatch {
+  id: string;
+  batch_number: number;
+  title: string;
+  package_slug: string;
+  starts_at: string;
+  ends_at: string;
+}
 
 export interface EventStatus {
   id: string;
@@ -33,6 +42,28 @@ export async function getEventStatus(supabase: Client, id: string): Promise<Even
   const { data, error } = await supabase.rpc("get_event_status", { p_event_id: id });
   if (error) throw new Error("Gagal memuat data acara.");
   return data as EventStatus | null;
+}
+
+/** Daftar seluruh batch Tryout Akbar (Batch #1, #2, dst.) urut dari Batch #1. */
+export async function listToAkbarBatches(supabase: Client): Promise<EventBatch[]> {
+  const { data } = await supabase
+    .from("events")
+    .select("id, batch_number, title, package_slug, starts_at, ends_at")
+    .eq("series", "toakbar")
+    .order("batch_number", { ascending: true });
+  return (data ?? []) as EventBatch[];
+}
+
+/** ID batch Tryout Akbar terbaru (untuk beranda & halaman default /toakbar). */
+export async function getLatestToAkbarId(supabase: Client): Promise<string> {
+  const { data } = await supabase
+    .from("events")
+    .select("id")
+    .eq("series", "toakbar")
+    .order("batch_number", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data?.id as string | undefined) ?? TO_AKBAR_ID;
 }
 
 const WIB = "Asia/Jakarta";

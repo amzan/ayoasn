@@ -10,7 +10,7 @@ import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
-import { formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
+import { formatEventTime, getEventStatus, getLatestToAkbarId } from "@/lib/events";
 import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -449,7 +449,8 @@ async function FlashSaleBar() {
 
 async function TryoutAkbarBar() {
   const supabase = await createClient();
-  const ev = await getEventStatus(supabase, TO_AKBAR_ID).catch(() => null);
+  const latestId = await getLatestToAkbarId(supabase);
+  const ev = await getEventStatus(supabase, latestId).catch(() => null);
   if (!ev || ev.phase === "ended") return null;
 
   const tanggal = new Date(ev.starts_at).toLocaleDateString("id-ID", {
@@ -465,7 +466,7 @@ async function TryoutAkbarBar() {
     <section aria-label="Tryout Akbar" className="border-b border-accent-200 bg-accent-50">
       <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-extrabold text-brand-900">Tryout Akbar Akan Segera Dimulai</h2>
+          <h2 className="text-lg font-extrabold text-brand-900">{ev.title} Akan Segera Dimulai</h2>
           <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
             <div>
               <dt className="inline font-medium text-slate-500">Tanggal: </dt>

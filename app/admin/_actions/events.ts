@@ -1,13 +1,14 @@
 "use server";
 
 import { refresh, revalidateTag } from "next/cache";
+import { redirect } from "next/navigation";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
-import { fromWibInput, TO_AKBAR_ID } from "@/lib/events";
+import { fromWibInput } from "@/lib/events";
 import { PACKAGES_TAG } from "@/lib/public-packages";
 
-/** Simpan jadwal (WIB), kuota, dan diskon Tryout Akbar. */
-export async function saveToAkbarSettings(formData: FormData): Promise<ActionResult> {
+/** Simpan jadwal (WIB), kuota, dan diskon untuk batch Tryout Akbar tertentu. */
+export async function saveToAkbarSettings(eventId: string, formData: FormData): Promise<ActionResult> {
   const admin = await getAdminClient();
   if (!admin) return forbidden();
 
@@ -22,7 +23,7 @@ export async function saveToAkbarSettings(formData: FormData): Promise<ActionRes
   if (discount > 0 && !discountUntil) return fail("Isi tanggal dan jam batas berlaku diskon.");
 
   const { error } = await admin.supabase.rpc("admin_save_event", {
-    p_id: TO_AKBAR_ID,
+    p_id: eventId,
     p_starts_at: startsAt,
     p_ends_at: endsAt,
     p_quota: quota,
@@ -34,20 +35,31 @@ export async function saveToAkbarSettings(formData: FormData): Promise<ActionRes
   return { ok: true, message: "Pengaturan Tryout Akbar tersimpan." };
 }
 
-/** Buat paket Tryout Akbar dari bank soal (diisi otomatis, terbit bila lengkap). */
-export async function createToAkbarPackage(): Promise<ActionResult> {
+/** Buat paket Tryout Akbar dari bank soal untuk batch tertentu (diisi otomatis, terbit bila lengkap). */
+export async function createToAkbarPackage(eventId: string): Promise<ActionResult> {
   const admin = await getAdminClient();
   if (!admin) return forbidden();
-  const { data, error } = await admin.supabase.rpc("admin_create_event_package", { p_event_id: TO_AKBAR_ID });
+  const { data, error } = await admin.supabase.rpc("admin_create_event_package", { p_event_id: eventId });
   if (error) return fail(error);
   const r = data as { id: string; created: boolean; added: number; published: boolean };
   revalidateTag(PACKAGES_TAG, "max");
   refresh();
-  if (!r.created) return { ok: true, message: "Paket Tryout Akbar sudah ada." };
+  if (!r.created) return { ok: true, message: "Paket Tryout Akbar untuk batch ini sudah ada." };
   return {
     ok: true,
     message: r.published
       ? `Paket dibuat dengan ${r.added} soal dari bank soal dan sudah siap dipakai.`
       : `Paket dibuat dengan ${r.added} soal, tetapi bank soal belum cukup. Lengkapi soalnya, lalu terbitkan.`,
   };
+}
+
+/** Tambah batch Tryout Akbar berikutnya (Batch #2, #3, dst.) dengan template yang sama. */
+export async function createNextToAkbarBatch(): Promise<ActionResult> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  const { data, error } = await admin.supabase.rpc("admin_create_next_toakbar_batch");
+  if (error) return fail(error);
+  const r = data as { id: string; batch_number: number; title: string };
+  refresh();
+  redirect(`/admin/toakbar?batch=${encodeURIComponent(r.id)}`);
 }

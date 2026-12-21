@@ -7,7 +7,15 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SubmitButton } from "@/components/SubmitButton";
 import { isSupabaseConfigured } from "@/lib/env";
 import { messageForCode } from "@/lib/errors";
-import { type EventStatus, formatEventDate, formatEventTime, getEventStatus, TO_AKBAR_ID } from "@/lib/events";
+import {
+  type EventBatch,
+  type EventStatus,
+  formatEventDate,
+  formatEventTime,
+  getEventStatus,
+  listToAkbarBatches,
+  TO_AKBAR_ID,
+} from "@/lib/events";
 import type { Leaderboard } from "@/lib/exam/types";
 import { pageMeta } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
@@ -20,8 +28,17 @@ export const metadata = pageMeta(
   "Ikuti Tryout Akbar SKD 2026 se-Indonesia secara online. Gratis, kuota terbatas, peringkat langsung, dan diskon untuk semua tryout setelah mengerjakan.",
 );
 
-/** Satu panggilan RPC per request, dipakai panel pendaftaran & peringkat. */
-const loadEvent = cache(async () => getEventStatus(await createClient(), TO_AKBAR_ID));
+/** Satu panggilan RPC per request untuk batch yang dipilih. */
+const loadBatches = cache(async (): Promise<EventBatch[]> => listToAkbarBatches(await createClient()));
+
+const loadEvent = cache(async (batchParam?: string) => {
+  const supabase = await createClient();
+  const batches = await loadBatches();
+  const selected = batches.find((b) => b.id === batchParam) ?? batches[batches.length - 1] ?? null;
+  const eventId = selected?.id ?? TO_AKBAR_ID;
+  const ev = await getEventStatus(supabase, eventId);
+  return { ev, batches, batchNumber: selected?.batch_number ?? 1 };
+});
 
 const LIVE_REFRESH_MS = 30_000;
 const PLACEHOLDER = <div className="h-72 animate-pulse rounded-2xl bg-white/10" />;
@@ -39,15 +56,18 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
           <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[1.1fr_1fr]">
             <div>
               <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
-                Gratis · Se-Indonesia
+                Gratis · Se-Indonesia · Serial Batch
               </p>
-              <h1 className="text-3xl leading-tight font-extrabold sm:text-5xl">Tryout Akbar 2026</h1>
+              <h1 className="text-3xl leading-tight font-extrabold sm:text-5xl">Tryout Akbar SKD</h1>
               <p className="mt-2 text-xl font-semibold text-accent-300 sm:text-2xl">Tes SKD Online Se-Indonesia</p>
               <p className="mt-4 max-w-xl text-brand-100">
                 Uji kesiapanmu bersama peserta dari seluruh Indonesia dalam simulasi CAT SKD: 110 soal TWK, TIU, dan TKP
                 dalam 100 menit. Peringkat tampil secara langsung, dan peserta yang menyelesaikan tryout mendapat
                 diskon untuk semua tryout di AyoASN.
               </p>
+              <Suspense fallback={null}>
+                <BatchSwitcher searchParams={searchParams} />
+              </Suspense>
             </div>
             <Suspense fallback={PLACEHOLDER}>
               <RegistrationPanel searchParams={searchParams} />
@@ -58,14 +78,14 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Cara ikut</h2>
           <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}>
-            <HowToJoin />
+            <HowToJoin searchParams={searchParams} />
           </Suspense>
         </section>
 
         <section className="bg-white">
           <div className="mx-auto max-w-3xl px-4 py-14">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}>
-              <LiveLeaderboard />
+              <LiveLeaderboard searchParams={searchParams} />
             </Suspense>
           </div>
         </section>
@@ -75,8 +95,39 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
   );
 }
 
+async function BatchSwitcher({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
+  const params = await searchParams;
+  const batchParam = typeof params.batch === "string" ? params.batch : undefined;
+  const { ev, batches } = await loadEvent(batchParam);
+  if (batches.length <= 1) return null;
+
+  return (
+    <nav aria-label="Pilih batch Tryout Akbar" className="mt-6 flex flex-wrap gap-2">
+      {batches.map((b) => {
+        const active = b.id === ev?.id;
+        return (
+          <Link
+            key={b.id}
+            href={`/toakbar?batch=${encodeURIComponent(b.id)}`}
+            aria-current={active ? "page" : undefined}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              active
+                ? "bg-accent-400 text-brand-950 shadow-sm"
+                : "border border-white/30 bg-white/10 text-white hover:bg-white/20"
+            }`}
+          >
+            Batch #{b.batch_number}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
-  const [ev, params] = await Promise.all([loadEvent(), searchParams]);
+  const params = await searchParams;
+  const batchParam = typeof params.batch === "string" ? params.batch : undefined;
+  const { ev, batchNumber } = await loadEvent(batchParam);
   if (!ev) {
     return <Card>Informasi Tryout Akbar segera hadir.</Card>;
   }
@@ -85,6 +136,12 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
 
   return (
     <Card>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-700">
+          Batch #{batchNumber}
+        </span>
+        <span className="text-xs font-medium text-slate-500">{ev.title}</span>
+      </div>
       <dl className="grid grid-cols-2 gap-4 text-sm">
         <div className="col-span-2">
           <dt className="text-slate-500">Jadwal</dt>
@@ -164,14 +221,15 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   }
 
   if (ev.phase === "ended") {
-    return <p className="text-sm text-slate-700">Tryout Akbar 2026 sudah berakhir. Lihat hasil akhirnya di peringkat di bawah.</p>;
+    return <p className="text-sm text-slate-700">{ev.title} sudah berakhir. Lihat hasil akhirnya di peringkat di bawah.</p>;
   }
 
   if (!me) {
+    const loginNext = `/toakbar?batch=${encodeURIComponent(ev.id)}`;
     return (
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-700">Masuk dengan akun Google kamu untuk mendaftar.</p>
-        <GoogleSignInButton next="/toakbar" disabled={!isSupabaseConfigured} />
+        <GoogleSignInButton next={loginNext} disabled={!isSupabaseConfigured} />
       </div>
     );
   }
@@ -179,7 +237,7 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   if (!me.registered) {
     if (full) return <p className="text-sm font-semibold text-red-700">Maaf, kuota peserta sudah penuh.</p>;
     return (
-      <form action={registerToAkbar}>
+      <form action={registerToAkbar.bind(null, ev.id)}>
         <SubmitButton
           pendingText="Mendaftarkan…"
           className="w-full rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300 disabled:opacity-60"
@@ -202,8 +260,9 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   if (!ev.package_id) {
     return <p className="text-sm text-slate-700">Soal sedang disiapkan. Muat ulang halaman ini sebentar lagi.</p>;
   }
+  const backUrl = `/toakbar?batch=${encodeURIComponent(ev.id)}`;
   return (
-    <form action={startExam.bind(null, ev.package_id, "/toakbar")}>
+    <form action={startExam.bind(null, ev.package_id, backUrl)}>
       <SubmitButton
         pendingText="Menyiapkan soal…"
         className="w-full rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300 disabled:opacity-60"
@@ -215,8 +274,10 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   );
 }
 
-async function HowToJoin() {
-  const ev = await loadEvent();
+async function HowToJoin({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
+  const params = await searchParams;
+  const batchParam = typeof params.batch === "string" ? params.batch : undefined;
+  const { ev } = await loadEvent(batchParam);
   if (!ev) return null;
   const when = `${formatEventDate(ev.starts_at)}, dibuka pukul ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
   const discount = ev.discount_percent > 0 && ev.discount_until ? ev.discount_percent : 0;
@@ -266,8 +327,10 @@ function Card({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl bg-white p-6 text-slate-900 shadow-xl sm:p-7">{children}</div>;
 }
 
-async function LiveLeaderboard() {
-  const ev = await loadEvent();
+async function LiveLeaderboard({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
+  const params = await searchParams;
+  const batchParam = typeof params.batch === "string" ? params.batch : undefined;
+  const { ev } = await loadEvent(batchParam);
   const live = ev?.phase === "open";
   let lb: Leaderboard | null = null;
   if (ev?.package_id) {

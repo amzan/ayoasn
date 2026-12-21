@@ -20,10 +20,10 @@ import { pageParam, param } from "@/lib/admin/queries";
 import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
-import { formatEventDate, formatEventTime, getEventStatus, TO_AKBAR_ID, toWibInput } from "@/lib/events";
+import { formatEventDate, formatEventTime, getEventStatus, listToAkbarBatches, TO_AKBAR_ID, toWibInput } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 import { autofillPackage, setPackagePublished } from "../_actions/packages";
-import { createToAkbarPackage, saveToAkbarSettings } from "../_actions/events";
+import { createNextToAkbarBatch, createToAkbarPackage, saveToAkbarSettings } from "../_actions/events";
 
 export const metadata: Metadata = { title: "Tryout Akbar" };
 
@@ -55,13 +55,20 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
   const sp = await searchParams;
   const q = param(sp.q);
   const page = pageParam(sp.page);
+  const requestedBatch = param(sp.batch);
 
   const supabase = await createClient();
+  const batches = await listToAkbarBatches(supabase);
+  const selectedBatch =
+    batches.find((b) => b.id === requestedBatch) ?? batches[batches.length - 1] ?? null;
+  const eventId = selectedBatch?.id ?? TO_AKBAR_ID;
+  const nextBatchNum = (batches[batches.length - 1]?.batch_number ?? 1) + 1;
+
   const [ev, { data: event }, { data: regData, error: regError }] = await Promise.all([
-    getEventStatus(supabase, TO_AKBAR_ID),
-    supabase.from("events").select("package_slug").eq("id", TO_AKBAR_ID).maybeSingle(),
+    getEventStatus(supabase, eventId),
+    supabase.from("events").select("package_slug").eq("id", eventId).maybeSingle(),
     supabase.rpc("admin_list_event_registrations", {
-      p_event_id: TO_AKBAR_ID,
+      p_event_id: eventId,
       p_search: q || null,
       p_limit: PAGE_SIZE,
       p_offset: (page - 1) * PAGE_SIZE,
@@ -97,9 +104,11 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
   };
   const pageCount = Math.max(1, Math.ceil(totalParticipants / PAGE_SIZE));
   const scheduleText = `${formatEventDate(ev.starts_at)}, ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
-  const simulationUrl = `${SITE_URL}/toakbar/mulai`;
+  const simulationUrl = `${SITE_URL}/toakbar/mulai?batch=${encodeURIComponent(ev.id)}`;
+  const publicBatchHref = `/toakbar?batch=${encodeURIComponent(ev.id)}`;
   const hrefFor = (p: number) => {
     const qs = new URLSearchParams();
+    qs.set("batch", ev.id);
     if (q) qs.set("q", q);
     if (p > 1) qs.set("page", String(p));
     const s = qs.toString();
@@ -110,15 +119,47 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
     <>
       <PageHeader
         title="Tryout Akbar"
-        description="Atur jadwal pelaksanaan, kuota, dan diskon, lalu siapkan paket soalnya dari Bank Soal."
+        description="Kelola serial batch Tryout Akbar. Setiap batch memakai template jadwal, kuota, diskon, dan paket soal yang sama."
         actions={
-          <Link href="/toakbar" target="_blank" className="text-sm font-medium text-brand-600 hover:underline">
-            Lihat halaman /toakbar ↗
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={publicBatchHref} target="_blank" className="text-sm font-medium text-brand-600 hover:underline">
+              Lihat halaman /toakbar ↗
+            </Link>
+            <ActionForm action={createNextToAkbarBatch}>
+              <SubmitButton pendingText="Membuat batch…" variant="primary">
+                + Tambah Batch #{nextBatchNum}
+              </SubmitButton>
+            </ActionForm>
+          </div>
         }
       />
 
+      {batches.length > 0 && (
+        <nav aria-label="Pilih batch Tryout Akbar" className="mb-5 flex flex-wrap gap-2">
+          {batches.map((b) => {
+            const active = b.id === ev.id;
+            return (
+              <Link
+                key={b.id}
+                href={`/admin/toakbar?batch=${encodeURIComponent(b.id)}`}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
+                  active
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Batch #{b.batch_number}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
       <ul className="mb-6 flex flex-wrap gap-2">
+        <li>
+          <Badge tone="brand">Batch #{selectedBatch?.batch_number ?? 1}</Badge>
+        </li>
         <li>
           <Badge tone={phase.tone}>{phase.label}</Badge>
         </li>
@@ -141,7 +182,7 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
             mengerjakannya lewat halaman /toakbar, setelah mendaftar, di jam pelaksanaan.
           </p>
           {!pkg ? (
-            <ActionForm action={createToAkbarPackage}>
+            <ActionForm action={createToAkbarPackage.bind(null, ev.id)}>
               <SubmitButton pendingText="Membuat paket…">Buat paket dari Bank Soal</SubmitButton>
             </ActionForm>
           ) : (
@@ -186,7 +227,7 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
           )}
         </Card>
 
-        <ActionForm action={saveToAkbarSettings}>
+        <ActionForm action={saveToAkbarSettings.bind(null, ev.id)}>
           <Card>
             <h2 className="mb-1 font-semibold">Jadwal & kuota</h2>
             <p className="mb-4 text-sm text-slate-500">
@@ -260,6 +301,7 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
               </p>
             </div>
             <form action="/admin/toakbar#peserta" className="flex gap-2">
+              <input type="hidden" name="batch" value={ev.id} />
               <input
                 name="q"
                 defaultValue={q}

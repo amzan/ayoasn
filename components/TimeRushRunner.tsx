@@ -15,18 +15,32 @@ import {
 
 type Phase = "briefing" | "loading" | "running" | "submitting" | "done";
 
+const nowMs = () => performance.now();
+
 export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
   const [phase, setPhase] = useState<Phase>("briefing");
   const [error, setError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<TimeRushQuestion[]>([]);
   const [index, setIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [answerElapsedMs, setAnswerElapsedMs] = useState<number | null>(null);
   const [remainingMs, setRemainingMs] = useState(TIME_RUSH_MS);
   const [evaluation, setEvaluation] = useState<TimeRushEvaluation | null>(null);
 
   const answersRef = useRef<TimeRushAnswerInput[]>([]);
   const questionStartRef = useRef<number>(0);
   const advancingRef = useRef<boolean>(false);
+  const selectedOptionRef = useRef<string | null>(null);
+  const answerElapsedMsRef = useRef<number | null>(null);
+  const advanceRef = useRef<(timedOut: boolean) => Promise<void>>(async () => {});
+
+  const handleSelectOption = (optionId: string) => {
+    const pickedAt = Math.max(100, Math.min(TIME_RUSH_MS, nowMs() - questionStartRef.current));
+    selectedOptionRef.current = optionId;
+    answerElapsedMsRef.current = pickedAt;
+    setSelectedOption(optionId);
+    setAnswerElapsedMs(pickedAt);
+  };
 
   const handleStart = async () => {
     setError(null);
@@ -38,9 +52,12 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       return;
     }
     answersRef.current = [];
+    selectedOptionRef.current = null;
+    answerElapsedMsRef.current = null;
     setQuestions(res.questions);
     setIndex(0);
     setSelectedOption(null);
+    setAnswerElapsedMs(null);
     setRemainingMs(TIME_RUSH_MS);
     advancingRef.current = false;
     questionStartRef.current = performance.now();
@@ -54,22 +71,29 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       if (!currentQ) return;
       advancingRef.current = true;
 
-      const elapsedMs = timedOut
-        ? TIME_RUSH_MS
-        : Math.max(100, Math.min(TIME_RUSH_MS, performance.now() - questionStartRef.current));
+      const optId = selectedOptionRef.current;
+      const elapsedMs =
+        optId && answerElapsedMsRef.current !== null
+          ? answerElapsedMsRef.current
+          : timedOut
+            ? TIME_RUSH_MS
+            : Math.max(100, Math.min(TIME_RUSH_MS, nowMs() - questionStartRef.current));
 
       const nextAnswers = [
         ...answersRef.current,
-        { questionId: currentQ.id, optionId: selectedOption, elapsedMs },
+        { questionId: currentQ.id, optionId: optId, elapsedMs },
       ];
       answersRef.current = nextAnswers;
 
       const nextIndex = index + 1;
       if (nextIndex < questions.length) {
+        selectedOptionRef.current = null;
+        answerElapsedMsRef.current = null;
         setIndex(nextIndex);
         setSelectedOption(null);
+        setAnswerElapsedMs(null);
         setRemainingMs(TIME_RUSH_MS);
-        questionStartRef.current = performance.now();
+        questionStartRef.current = nowMs();
         advancingRef.current = false;
         return;
       }
@@ -86,8 +110,12 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       setPhase("done");
       advancingRef.current = false;
     },
-    [config.subtest, index, phase, questions, selectedOption],
+    [config.subtest, index, phase, questions],
   );
+
+  useEffect(() => {
+    advanceRef.current = advance;
+  }, [advance]);
 
   useEffect(() => {
     if (phase !== "running") return;
@@ -98,11 +126,11 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       setRemainingMs(left);
       if (left <= 0) {
         clearInterval(id);
-        void advance(true);
+        void advanceRef.current(true);
       }
     }, 100);
     return () => clearInterval(id);
-  }, [phase, index, advance]);
+  }, [phase, index]);
 
   if (phase === "briefing" || phase === "loading") {
     return (
@@ -352,7 +380,7 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
                 type="button"
                 role="radio"
                 aria-checked={active}
-                onClick={() => setSelectedOption(opt.id)}
+                onClick={() => handleSelectOption(opt.id)}
                 className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                   active
                     ? "border-brand-600 bg-brand-50 ring-2 ring-brand-200"
@@ -384,7 +412,18 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
 
         <div className="mt-6 flex items-center justify-between gap-4 border-t border-slate-100 pt-4">
           <p className="text-xs text-slate-500">
-            Soal otomatis berpindah saat timer habis.
+            {answerElapsedMs !== null ? (
+              <span className="font-semibold text-brand-700">
+                Jawaban dicatat pada detik ke-
+                {(answerElapsedMs / 1000).toLocaleString("id-ID", {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
+                . Timer tetap berjalan.
+              </span>
+            ) : (
+              "Soal otomatis berpindah saat timer habis."
+            )}
           </p>
           <button
             type="button"

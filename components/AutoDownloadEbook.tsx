@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { EBOOK_DOWNLOAD_URL, EBOOK_FILENAME } from "@/lib/ebook";
+import { EBOOK_DOWNLOAD_URL, EBOOK_FILENAME } from "@/lib/ebook-constants";
 
 /** Memicu unduhan otomatis Catatan Belajar SKD 2027 sekali per transaksi lunas. */
 export function AutoDownloadEbook({ orderId }: { orderId: string }) {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 import { type Activity, ActivityToast } from "@/components/ActivityToast";
@@ -439,6 +440,7 @@ async function Packages() {
 }
 
 async function FlashSaleBar() {
+  await io();
   const settings = await getFlashSaleSettings();
   const active = resolveActiveFlashSale(settings);
   if (!active) return null;

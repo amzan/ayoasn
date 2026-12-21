@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 
-export const EBOOK_DOWNLOAD_URL = "/api/ebook/catatan-skd-2027";
-export const EBOOK_FILENAME = "Catatan-Belajar-SKD-2027-AyoASN.pdf";
+export { EBOOK_DOWNLOAD_URL, EBOOK_FILENAME } from "@/lib/ebook-constants";
 
 /** Cek apakah pengguna sudah menyelesaikan minimal 1 transaksi lunas (tryout premium atau bundel). */
 export async function hasEbookAccess(userId: string): Promise<boolean> {

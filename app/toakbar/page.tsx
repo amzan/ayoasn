@@ -41,6 +41,7 @@ const loadEvent = cache(async (batchParam?: string) => {
 });
 
 const LIVE_REFRESH_MS = 30_000;
+const WA_GROUP_URL = "https://chat.whatsapp.com/Dfd5nJstMyN97qssQ728Mz";
 const PLACEHOLDER = <div className="h-72 animate-pulse rounded-2xl bg-white/10" />;
 
 export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
@@ -182,6 +183,22 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
       <div className="mt-5">
         <Action ev={ev} full={left === 0} />
       </div>
+      {ev.me?.registered && (
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-sm">
+          <p className="font-bold text-emerald-950">Grup WhatsApp Peserta Tryout Akbar</p>
+          <p className="mt-0.5 text-xs text-emerald-800">
+            Gabung untuk info pengingat jadwal dan koordinasi peserta terdaftar.
+          </p>
+          <a
+            href={WA_GROUP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2.5 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+          >
+            Gabung Grup WhatsApp ↗
+          </a>
+        </div>
+      )}
       {/* Tombol mulai muncul sendiri saat acara dibuka. */}
       {ev.phase === "upcoming" && <LiveRefresh at={ev.starts_at} />}
     </Card>

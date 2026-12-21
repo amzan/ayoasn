@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { isComplete, SectionProgress } from "@/components/admin/SectionProgress";
+import { TryoutHoldBanner } from "@/components/admin/TryoutHoldBanner";
 import { Badge, buttonClass, EmptyState, Notice, PageHeader } from "@/components/admin/ui";
 import { DIFFICULTY_LABEL } from "@/lib/admin/package-input";
 import { param } from "@/lib/admin/queries";
 import type { AdminPackageSummary } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { isTryoutOnHold } from "@/lib/tryout-hold";
 import { setPackagePublished } from "../_actions/packages";
 
 export const metadata: Metadata = { title: "Paket" };
@@ -16,7 +18,10 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
   await requireAdmin();
   const sp = await searchParams;
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_list_packages");
+  const [{ data, error }, onHold] = await Promise.all([
+    supabase.rpc("admin_list_packages"),
+    isTryoutOnHold(),
+  ]);
   const packages = (data ?? []) as AdminPackageSummary[];
 
   return (
@@ -35,6 +40,7 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
           <Notice tone="success">Paket dihapus.</Notice>
         </div>
       )}
+      <TryoutHoldBanner onHold={onHold} />
       {error && <Notice tone="error">Gagal memuat paket.</Notice>}
       {!error && packages.length === 0 && <EmptyState>Belum ada paket.</EmptyState>}
 

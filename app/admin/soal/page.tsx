@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { QuestionBulkList } from "@/components/admin/QuestionBulkList";
+import { TryoutHoldBanner } from "@/components/admin/TryoutHoldBanner";
 import {
-  Badge,
   buttonClass,
   Card,
   EmptyState,
@@ -11,13 +12,13 @@ import {
   Notice,
   PageHeader,
   Pagination,
-  SubtestBadge,
 } from "@/components/admin/ui";
 import { SUBTESTS } from "@/lib/admin/question-input";
 import { escapeLike, listPackagesBrief, listTopics, pageParam, param } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import type { Subtest } from "@/lib/exam/types";
 import { createClient } from "@/lib/supabase/server";
+import { isTryoutOnHold } from "@/lib/tryout-hold";
 
 export const metadata: Metadata = { title: "Bank Soal" };
 
@@ -45,7 +46,11 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
   const page = pageParam(sp.page);
 
   const supabase = await createClient();
-  const [topics, packages] = await Promise.all([listTopics(supabase), listPackagesBrief(supabase)]);
+  const [topics, packages, onHold] = await Promise.all([
+    listTopics(supabase),
+    listPackagesBrief(supabase),
+    isTryoutOnHold(),
+  ]);
 
   const base = "id, subtest, body, image_url, is_active, updated_at, topic:topics(name)";
   let query = supabase
@@ -99,6 +104,8 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
           <Notice tone="success">Soal dihapus.</Notice>
         </div>
       )}
+
+      <TryoutHoldBanner onHold={onHold} />
 
       <Card className="mb-4 p-4!">
         <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.5fr_1fr_1.5fr_auto]">
@@ -164,33 +171,18 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
       )}
 
       {rows.length > 0 && (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <Link href={`/admin/soal/${r.id}`} className="flex gap-3 p-4 hover:bg-slate-50">
-                <div className="pt-0.5">
-                  <SubtestBadge subtest={r.subtest} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-sm text-slate-800">{excerpt(r.body, 220)}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span>{r.topic?.name ?? "Tanpa sub-materi"}</span>
-                    <span aria-hidden>·</span>
-                    <span>Diubah {formatDate(r.updated_at)}</span>
-                    {r.package_questions && (
-                      <>
-                        <span aria-hidden>·</span>
-                        <span>{r.package_questions[0]?.count ?? 0} paket</span>
-                      </>
-                    )}
-                    {r.image_url && <Badge tone="brand">Gambar</Badge>}
-                    {!r.is_active && <Badge tone="amber">Nonaktif</Badge>}
-                  </div>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <QuestionBulkList
+          rows={rows.map((r) => ({
+            id: r.id,
+            subtest: r.subtest,
+            excerpt: excerpt(r.body, 220),
+            topicName: r.topic?.name ?? "Tanpa sub-materi",
+            updatedAtLabel: formatDate(r.updated_at),
+            packageCount: r.package_questions ? (r.package_questions[0]?.count ?? 0) : null,
+            hasImage: Boolean(r.image_url),
+            isActive: r.is_active,
+          }))}
+        />
       )}
 
       <Pagination page={page} pageCount={Math.ceil(total / PAGE_SIZE)} hrefFor={(p) => qs({ page: p })} />

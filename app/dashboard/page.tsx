@@ -10,6 +10,7 @@ import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
 import { BUNDLE_ID, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
+import { isTryoutOnHold } from "@/lib/tryout-hold";
 import { buyBundle, buyHematBundle } from "../bayar/actions";
 import { startExam } from "../ujian/actions";
 
@@ -72,6 +73,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     getBundle(supabase),
     getBundle(supabase, HEMAT_BUNDLE_ID),
   ]);
+  const onHold = await isTryoutOnHold();
   const owned = new Set((access ?? []).map((a) => a.package_id as string));
   const locked = (p: { id: string; is_premium: boolean }) => p.is_premium && user.role !== "admin" && !owned.has(p.id);
   const orders = (orderData ?? []) as unknown as {
@@ -147,6 +149,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           </form>
         </div>
       </div>
+
+      {onHold && user.role !== "admin" && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+          Semua paket tryout sedang dalam pemeliharaan sementara (pembaruan soal). Silakan coba beberapa saat lagi.
+        </p>
+      )}
 
       {bayar === "sukses" && (
         <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">

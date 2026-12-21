@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   EBOOK_LOCKED: "Masuk dan selesaikan minimal 1 pembelian tryout premium atau bundel untuk mengunduh Catatan Belajar SKD 2027 secara gratis.",
   PAYMENT_UNAVAILABLE: "Pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.",
   PACKAGE_INCOMPLETE: "Paket ini belum siap dikerjakan (jumlah soal belum lengkap).",
+  TRYOUT_ON_HOLD: "Semua paket tryout sedang dalam pemeliharaan sementara (pembaruan soal). Silakan coba beberapa saat lagi.",
   ATTEMPT_NOT_FOUND: "Data ujian tidak ditemukan.",
   ATTEMPT_IN_PROGRESS: "Ujian masih berlangsung. Selesaikan dulu untuk melihat hasil.",
   ATTEMPT_CLOSED: "Ujian sudah selesai.",

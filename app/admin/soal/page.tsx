@@ -23,6 +23,13 @@ import { isTryoutOnHold } from "@/lib/tryout-hold";
 export const metadata: Metadata = { title: "Bank Soal" };
 
 const PAGE_SIZE = 20;
+const PAKET_COUNT_OPTIONS = [
+  { value: "", label: "Semua jumlah paket" },
+  { value: "0", label: "0 paket (belum dipakai)" },
+  { value: "1", label: "1 paket" },
+  { value: "1+", label: "≥ 1 paket (sudah dipakai)" },
+  { value: "2+", label: "≥ 2 paket" },
+] as const;
 
 interface QuestionRow {
   id: string;
@@ -31,8 +38,8 @@ interface QuestionRow {
   image_url: string | null;
   is_active: boolean;
   updated_at: string;
-  topic: { name: string } | null;
-  package_questions?: { count: number }[];
+  topic_name: string | null;
+  package_count: number;
 }
 
 export default async function QuestionsPage({ searchParams }: PageProps<"/admin/soal">) {
@@ -43,40 +50,34 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
   const topic = param(sp.topic);
   const status = param(sp.status);
   const paket = param(sp.paket);
+  const paketCount = PAKET_COUNT_OPTIONS.some((o) => o.value === param(sp.paket_count)) ? param(sp.paket_count) : "";
   const page = pageParam(sp.page);
 
   const supabase = await createClient();
-  const [topics, packages, onHold] = await Promise.all([
+  const from = (page - 1) * PAGE_SIZE;
+  const [topics, packages, onHold, { data: listData, error }] = await Promise.all([
     listTopics(supabase),
     listPackagesBrief(supabase),
     isTryoutOnHold(),
+    supabase.rpc("admin_list_questions", {
+      p_q: q ? escapeLike(q) : null,
+      p_subtest: subtest || null,
+      p_topic: topic || null,
+      p_status: status || null,
+      p_paket: paket || null,
+      p_paket_count: paketCount || null,
+      p_limit: PAGE_SIZE,
+      p_offset: from,
+    }),
   ]);
 
-  const base = "id, subtest, body, image_url, is_active, updated_at, topic:topics(name)";
-  let query = supabase
-    .from("questions")
-    .select(paket ? `${base}, pq:package_questions!inner(package_id)` : `${base}, package_questions(count)`, {
-      count: "exact",
-    });
-  if (paket) query = query.eq("pq.package_id", paket);
-  if (subtest) query = query.eq("subtest", subtest);
-  if (topic === "none") query = query.is("topic_id", null);
-  else if (topic) query = query.eq("topic_id", topic);
-  if (status === "aktif") query = query.eq("is_active", true);
-  if (status === "nonaktif") query = query.eq("is_active", false);
-  if (q) query = query.ilike("body", `%${escapeLike(q)}%`);
-
-  const from = (page - 1) * PAGE_SIZE;
-  const { data, count, error } = await query
-    .order("updated_at", { ascending: false })
-    .order("id")
-    .range(from, from + PAGE_SIZE - 1);
-  const rows = (data ?? []) as unknown as QuestionRow[];
-  const total = count ?? 0;
+  const parsed = (listData ?? {}) as { total?: number; rows?: QuestionRow[] };
+  const rows = parsed.rows ?? [];
+  const total = parsed.total ?? 0;
 
   const qs = (overrides: Record<string, string | number>) => {
     const p = new URLSearchParams();
-    const all = { q, subtest, topic, status, paket, page, ...overrides };
+    const all = { q, subtest, topic, status, paket, paket_count: paketCount, page, ...overrides };
     for (const [k, v] of Object.entries(all)) if (v && !(k === "page" && v === 1)) p.set(k, String(v));
     const s = p.toString();
     return s ? `/admin/soal?${s}` : "/admin/soal";
@@ -108,7 +109,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
       <TryoutHoldBanner onHold={onHold} />
 
       <Card className="mb-4 p-4!">
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.5fr_1fr_1.5fr_auto]">
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.4fr_1fr_1.4fr_1.3fr_auto]">
           <input name="q" defaultValue={q} placeholder="Cari teks soal…" aria-label="Cari teks soal" className={inputClass} />
           <select name="subtest" defaultValue={subtest} aria-label="Subtes" className={inputClass}>
             <option value="">Semua subtes</option>
@@ -144,6 +145,13 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
               </option>
             ))}
           </select>
+          <select name="paket_count" defaultValue={paketCount} aria-label="Jumlah paket pemakai" className={inputClass}>
+            {PAKET_COUNT_OPTIONS.map((o) => (
+              <option key={o.value || "all"} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
           <div className="flex gap-2">
             <button type="submit" className={buttonClass.primary}>
               Terapkan
@@ -176,9 +184,9 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
             id: r.id,
             subtest: r.subtest,
             excerpt: excerpt(r.body, 220),
-            topicName: r.topic?.name ?? "Tanpa sub-materi",
+            topicName: r.topic_name ?? "Tanpa sub-materi",
             updatedAtLabel: formatDate(r.updated_at),
-            packageCount: r.package_questions ? (r.package_questions[0]?.count ?? 0) : null,
+            packageCount: r.package_count,
             hasImage: Boolean(r.image_url),
             isActive: r.is_active,
           }))}

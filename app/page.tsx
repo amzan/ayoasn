@@ -7,6 +7,7 @@ import { AutoSlider } from "@/components/AutoSlider";
 import { FlashSaleBanner } from "@/components/FlashSaleBanner";
 import { FreeEbookSection } from "@/components/FreeEbookSection";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
+import { IndonesiaDotMap } from "@/components/IndonesiaDotMap";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
@@ -89,6 +90,7 @@ export default function HomePage() {
       <JsonLd data={STRUCTURED_DATA} />
       <main className="flex-1">
         <section className="relative overflow-hidden bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
+          <IndonesiaDotMap />
           <div
             aria-hidden
             className="pointer-events-none absolute -right-24 top-1/2 size-[36rem] -translate-y-1/2 rounded-full bg-brand-300/30 blur-3xl"

@@ -16,7 +16,8 @@ import {
   Pagination,
   SubtestBadge,
 } from "@/components/admin/ui";
-import { SUBTESTS } from "@/lib/admin/question-input";
+import { DIFFICULTY_LABEL } from "@/lib/admin/package-input";
+import { type QuestionDifficulty, SUBTESTS } from "@/lib/admin/question-input";
 import { escapeLike, listTopics, pageParam, param } from "@/lib/admin/queries";
 import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
@@ -37,7 +38,14 @@ const PAGE_SIZE = 20;
 
 interface AssignedRow {
   position: number;
-  question: { id: string; subtest: Subtest; body: string; is_active: boolean; topic: { name: string } | null };
+  question: {
+    id: string;
+    subtest: Subtest;
+    difficulty: QuestionDifficulty;
+    body: string;
+    is_active: boolean;
+    topic: { name: string } | null;
+  };
 }
 
 interface CandidateRow {
@@ -54,11 +62,11 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
 
   const supabase = await createClient();
   const [{ data: pkg }, { data: statusData }, { data: assignedData }, topics] = await Promise.all([
-    supabase.from("packages").select("id, title, is_published, is_practice").eq("id", id).maybeSingle(),
+    supabase.from("packages").select("id, title, difficulty, is_published, is_practice").eq("id", id).maybeSingle(),
     supabase.rpc("admin_package_status", { p_package_id: id }),
     supabase
       .from("package_questions")
-      .select("position, question:questions(id, subtest, body, is_active, topic:topics(name))")
+      .select("position, question:questions(id, subtest, difficulty, body, is_active, topic:topics(name))")
       .eq("package_id", id)
       .order("position"),
     listTopics(supabase),
@@ -68,6 +76,12 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
   const sections = (statusData ?? []) as SectionStatus[];
   const assigned = (assignedData ?? []) as unknown as AssignedRow[];
   const complete = isComplete(sections);
+  const diffCounts = { sedang: 0, sulit: 0, sangat_sulit: 0 };
+  for (const row of assigned) {
+    const d = row.question.difficulty ?? "sedang";
+    diffCounts[d] += 1;
+  }
+  const pkgDiff = (pkg.difficulty ?? "sedang") as QuestionDifficulty;
 
   // ---- Kandidat dari bank soal (aktif & belum ada di paket) ----
   const firstIncomplete = sections.find((s) => s.assigned < s.question_count)?.subtest;
@@ -125,6 +139,17 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
           </>
         }
       />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-xs">
+        <span className="font-semibold text-slate-800">Tingkat paket (otomatis):</span>
+        <Badge tone={pkgDiff === "sangat_sulit" ? "red" : pkgDiff === "sulit" ? "amber" : "slate"}>
+          {DIFFICULTY_LABEL[pkgDiff]}
+        </Badge>
+        <span aria-hidden>·</span>
+        <span>
+          Proporsi: {diffCounts.sedang} Sedang · {diffCounts.sulit} Sulit · {diffCounts.sangat_sulit} Sangat Sulit
+        </span>
+      </div>
 
       {param(sp.created) && (
         <div className="mb-4">

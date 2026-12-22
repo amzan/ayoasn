@@ -2,13 +2,19 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deleteQuestionsBulk } from "@/app/admin/_actions/questions";
+import { deleteQuestionsBulk, setQuestionsDifficultyBulk } from "@/app/admin/_actions/questions";
 import { Badge, buttonClass, Notice, SubtestBadge } from "@/components/admin/ui";
+import {
+  QUESTION_DIFFICULTIES,
+  QUESTION_DIFFICULTY_LABEL,
+  type QuestionDifficulty,
+} from "@/lib/admin/question-input";
 import type { Subtest } from "@/lib/exam/types";
 
 export interface BulkQuestionItem {
   id: string;
   subtest: Subtest;
+  difficulty: QuestionDifficulty;
   excerpt: string;
   topicName: string;
   updatedAtLabel: string;
@@ -17,8 +23,15 @@ export interface BulkQuestionItem {
   isActive: boolean;
 }
 
+const DIFFICULTY_TONE: Record<QuestionDifficulty, "slate" | "amber" | "red"> = {
+  sedang: "slate",
+  sulit: "amber",
+  sangat_sulit: "red",
+};
+
 export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkDifficulty, setBulkDifficulty] = useState<QuestionDifficulty>("sulit");
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -44,6 +57,21 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
+    });
+  };
+
+  const handleBulkDifficulty = () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await setQuestionsDifficultyBulk(ids, bulkDifficulty);
+      if (res.ok) {
+        setSelected(new Set());
+        setFeedback({ ok: true, message: res.message ?? "Tingkat kesulitan diperbarui." });
+      } else {
+        setFeedback({ ok: false, message: res.error });
+      }
     });
   };
 
@@ -87,6 +115,27 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
         {selected.size > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-brand-700">{selected.size} soal dipilih</span>
+            <select
+              value={bulkDifficulty}
+              onChange={(e) => setBulkDifficulty(e.target.value as QuestionDifficulty)}
+              aria-label="Pilih tingkat kesulitan"
+              disabled={pending}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700"
+            >
+              {QUESTION_DIFFICULTIES.map((d) => (
+                <option key={d} value={d}>
+                  {QUESTION_DIFFICULTY_LABEL[d]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleBulkDifficulty}
+              disabled={pending}
+              className={buttonClass.secondary}
+            >
+              {pending ? "Menyimpan…" : "Terapkan label"}
+            </button>
             <button
               type="button"
               onClick={() => setSelected(new Set())}
@@ -126,6 +175,9 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm text-slate-800">{r.excerpt}</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <Badge tone={DIFFICULTY_TONE[r.difficulty]}>
+                      {QUESTION_DIFFICULTY_LABEL[r.difficulty]}
+                    </Badge>
                     <span>{r.topicName}</span>
                     <span aria-hidden>·</span>
                     <span>Diubah {r.updatedAtLabel}</span>

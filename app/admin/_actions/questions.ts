@@ -2,7 +2,7 @@
 
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
-import { issueMessages, questionSchema } from "@/lib/admin/question-input";
+import { issueMessages, QUESTION_DIFFICULTIES, type QuestionDifficulty, questionSchema } from "@/lib/admin/question-input";
 import { fail, forbidden, getAdminClient } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
 import { TRYOUT_HOLD_TAG } from "@/lib/tryout-hold";
@@ -57,6 +57,27 @@ export async function deleteQuestionsBulk(ids: string[]): Promise<ActionResult> 
   const deleted = Number((data as { deleted?: number } | null)?.deleted ?? 0);
   refresh();
   return { ok: true, message: `${deleted} soal berhasil dihapus.` };
+}
+
+/** Ubah tingkat kesulitan banyak soal sekaligus (dan hitung ulang kesulitan paket terkait). */
+export async function setQuestionsDifficultyBulk(
+  ids: string[],
+  difficulty: QuestionDifficulty,
+): Promise<ActionResult> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  const valid = [...new Set(ids.filter((id) => idSchema.safeParse(id).success))];
+  if (valid.length === 0) return fail("Pilih minimal satu soal terlebih dahulu.");
+  if (!QUESTION_DIFFICULTIES.includes(difficulty)) return fail("Tingkat kesulitan tidak valid.");
+
+  const { data, error } = await admin.supabase.rpc("admin_set_questions_difficulty", {
+    p_ids: valid,
+    p_difficulty: difficulty,
+  });
+  if (error) return fail(error);
+  const updated = Number((data as { updated?: number } | null)?.updated ?? 0);
+  refresh();
+  return { ok: true, message: `Tingkat kesulitan ${updated} soal diperbarui.` };
 }
 
 /** Aktifkan atau matikan mode Hold sementara untuk semua paket tryout. */

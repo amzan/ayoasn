@@ -23,7 +23,7 @@ export default async function EditQuestionPage({ params, searchParams }: PagePro
     supabase
       .from("questions")
       .select(
-        "id, subtest, topic_id, body, image_url, explanation, is_active, created_at, updated_at, question_options(label, body, image_url, is_correct, weight)",
+        "id, subtest, topic_id, difficulty, body, image_url, explanation, is_active, created_at, updated_at, question_options(label, body, image_url, is_correct, weight)",
       )
       .eq("id", id)
       .maybeSingle(),

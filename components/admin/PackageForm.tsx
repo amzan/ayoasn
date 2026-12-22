@@ -252,7 +252,11 @@ export function PackageForm({
         <Field label="Deskripsi" htmlFor="p-desc" className="sm:col-span-2">
           <textarea id="p-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
         </Field>
-        <Field label="Tingkat kesulitan" htmlFor="p-diff">
+        <Field
+          label="Tingkat kesulitan"
+          htmlFor="p-diff"
+          hint="Otomatis disesuaikan oleh sistem berdasarkan proporsi kesulitan soal di dalam paket."
+        >
           <select
             id="p-diff"
             value={difficulty}

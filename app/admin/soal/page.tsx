@@ -13,7 +13,12 @@ import {
   PageHeader,
   Pagination,
 } from "@/components/admin/ui";
-import { SUBTESTS } from "@/lib/admin/question-input";
+import {
+  QUESTION_DIFFICULTIES,
+  QUESTION_DIFFICULTY_LABEL,
+  type QuestionDifficulty,
+  SUBTESTS,
+} from "@/lib/admin/question-input";
 import { escapeLike, listPackagesBrief, listTopics, pageParam, param } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
 import type { Subtest } from "@/lib/exam/types";
@@ -34,6 +39,7 @@ const PAKET_COUNT_OPTIONS = [
 interface QuestionRow {
   id: string;
   subtest: Subtest;
+  difficulty: QuestionDifficulty;
   body: string;
   image_url: string | null;
   is_active: boolean;
@@ -51,6 +57,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
   const status = param(sp.status);
   const paket = param(sp.paket);
   const paketCount = PAKET_COUNT_OPTIONS.some((o) => o.value === param(sp.paket_count)) ? param(sp.paket_count) : "";
+  const difficulty = QUESTION_DIFFICULTIES.find((d) => d === param(sp.difficulty)) ?? "";
   const page = pageParam(sp.page);
 
   const supabase = await createClient();
@@ -66,6 +73,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
       p_status: status || null,
       p_paket: paket || null,
       p_paket_count: paketCount || null,
+      p_difficulty: difficulty || null,
       p_limit: PAGE_SIZE,
       p_offset: from,
     }),
@@ -77,7 +85,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
 
   const qs = (overrides: Record<string, string | number>) => {
     const p = new URLSearchParams();
-    const all = { q, subtest, topic, status, paket, paket_count: paketCount, page, ...overrides };
+    const all = { q, subtest, topic, status, paket, paket_count: paketCount, difficulty, page, ...overrides };
     for (const [k, v] of Object.entries(all)) if (v && !(k === "page" && v === 1)) p.set(k, String(v));
     const s = p.toString();
     return s ? `/admin/soal?${s}` : "/admin/soal";
@@ -109,7 +117,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
       <TryoutHoldBanner onHold={onHold} />
 
       <Card className="mb-4 p-4!">
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.4fr_1fr_1.4fr_1.3fr_auto]">
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1.3fr_1fr_1.3fr_1.2fr_1.1fr_auto]">
           <input name="q" defaultValue={q} placeholder="Cari teks soal…" aria-label="Cari teks soal" className={inputClass} />
           <select name="subtest" defaultValue={subtest} aria-label="Subtes" className={inputClass}>
             <option value="">Semua subtes</option>
@@ -152,6 +160,14 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
               </option>
             ))}
           </select>
+          <select name="difficulty" defaultValue={difficulty} aria-label="Tingkat kesulitan" className={inputClass}>
+            <option value="">Semua kesulitan</option>
+            {QUESTION_DIFFICULTIES.map((d) => (
+              <option key={d} value={d}>
+                {QUESTION_DIFFICULTY_LABEL[d]}
+              </option>
+            ))}
+          </select>
           <div className="flex gap-2">
             <button type="submit" className={buttonClass.primary}>
               Terapkan
@@ -183,6 +199,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
           rows={rows.map((r) => ({
             id: r.id,
             subtest: r.subtest,
+            difficulty: r.difficulty ?? "sedang",
             excerpt: excerpt(r.body, 220),
             topicName: r.topic_name ?? "Tanpa sub-materi",
             updatedAtLabel: formatDate(r.updated_at),

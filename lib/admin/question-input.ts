@@ -6,8 +6,15 @@
 import { z } from "zod";
 
 export const SUBTESTS = ["TWK", "TIU", "TKP"] as const;
+export const QUESTION_DIFFICULTIES = ["sedang", "sulit", "sangat_sulit"] as const;
+export const QUESTION_DIFFICULTY_LABEL: Record<(typeof QUESTION_DIFFICULTIES)[number], string> = {
+  sedang: "Sedang",
+  sulit: "Sulit",
+  sangat_sulit: "Sangat Sulit",
+};
 export const OPTION_LABELS = ["A", "B", "C", "D", "E"] as const;
 export type SubtestCode = (typeof SUBTESTS)[number];
+export type QuestionDifficulty = (typeof QUESTION_DIFFICULTIES)[number];
 export type OptionLabel = (typeof OPTION_LABELS)[number];
 
 const optionalUrl = z
@@ -30,6 +37,7 @@ export const questionSchema = z
   .object({
     subtest: z.enum(SUBTESTS, "Subtes harus TWK, TIU, atau TKP."),
     topic_id: z.uuid().nullable().optional(),
+    difficulty: z.enum(QUESTION_DIFFICULTIES).default("sedang"),
     body: z.string().trim().min(1, "Teks soal wajib diisi.").max(20000, "Teks soal terlalu panjang."),
     image_url: optionalUrl,
     explanation: z

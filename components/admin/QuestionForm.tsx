@@ -3,7 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { saveQuestion } from "@/app/admin/_actions/questions";
-import { OPTION_LABELS, SUBTESTS, type OptionLabel } from "@/lib/admin/question-input";
+import {
+  OPTION_LABELS,
+  QUESTION_DIFFICULTIES,
+  QUESTION_DIFFICULTY_LABEL,
+  type QuestionDifficulty,
+  SUBTESTS,
+  type OptionLabel,
+} from "@/lib/admin/question-input";
 import type { Subtest } from "@/lib/exam/types";
 import { ImageUploadField } from "./ImageUploadField";
 import { buttonClass, Card, Field, inputClass, Notice } from "./ui";
@@ -17,6 +24,7 @@ export interface TopicOption {
 export interface QuestionFormValue {
   subtest: Subtest;
   topic_id: string | null;
+  difficulty?: QuestionDifficulty;
   body: string;
   image_url: string | null;
   explanation: string | null;
@@ -62,6 +70,7 @@ export function QuestionForm({
 
   const [subtest, setSubtest] = useState<Subtest>(initial?.subtest ?? defaultSubtest);
   const [topicId, setTopicId] = useState<string>(initial?.topic_id ?? defaultTopicId ?? "");
+  const [difficulty, setDifficulty] = useState<QuestionDifficulty>(initial?.difficulty ?? "sedang");
   const [body, setBody] = useState(initial?.body ?? "");
   const [imageUrl, setImageUrl] = useState(initial?.image_url ?? "");
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
@@ -100,6 +109,7 @@ export function QuestionForm({
     const payload = {
       subtest,
       topic_id: topicId || null,
+      difficulty,
       body,
       image_url: imageUrl,
       explanation,
@@ -158,16 +168,33 @@ export function QuestionForm({
           <p className="mt-2 text-xs text-slate-500">{SUBTEST_HELP[subtest]}</p>
         </fieldset>
 
-        <Field label="Sub-materi" htmlFor="q-topic">
-          <select id="q-topic" value={topicId} onChange={(e) => setTopicId(e.target.value)} className={inputClass}>
-            <option value="">— Tanpa sub-materi —</option>
-            {subtestTopics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Sub-materi" htmlFor="q-topic">
+            <select id="q-topic" value={topicId} onChange={(e) => setTopicId(e.target.value)} className={inputClass}>
+              <option value="">— Tanpa sub-materi —</option>
+              {subtestTopics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="Tingkat kesulitan" htmlFor="q-difficulty">
+            <select
+              id="q-difficulty"
+              value={difficulty}
+              onChange={(e) => setDifficulty(e.target.value as QuestionDifficulty)}
+              className={inputClass}
+            >
+              {QUESTION_DIFFICULTIES.map((d) => (
+                <option key={d} value={d}>
+                  {QUESTION_DIFFICULTY_LABEL[d]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
 
         <Field
           label="Teks soal"

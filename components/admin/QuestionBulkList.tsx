@@ -19,6 +19,7 @@ export interface BulkQuestionItem {
   topicName: string;
   updatedAtLabel: string;
   packageCount: number | null;
+  duplicateCount?: number;
   hasImage: boolean;
   isActive: boolean;
 }
@@ -91,6 +92,26 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
       if (res.ok) {
         setSelected(new Set());
         setFeedback({ ok: true, message: res.message ?? `${ids.length} soal dihapus.` });
+      } else {
+        setFeedback({ ok: false, message: res.error });
+      }
+    });
+  };
+
+  const handleQuickDelete = (id: string) => {
+    if (!window.confirm("Hapus soal ini? Jika ada di dalam paket tryout, soal akan dilepas dari paket.")) {
+      return;
+    }
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteQuestionsBulk([id]);
+      if (res.ok) {
+        setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        setFeedback({ ok: true, message: res.message ?? "1 soal dihapus." });
       } else {
         setFeedback({ ok: false, message: res.error });
       }
@@ -178,6 +199,7 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
                     <Badge tone={DIFFICULTY_TONE[r.difficulty]}>
                       {QUESTION_DIFFICULTY_LABEL[r.difficulty]}
                     </Badge>
+                    {(r.duplicateCount ?? 1) > 1 && <Badge tone="red">Duplikat {r.duplicateCount}×</Badge>}
                     <span>{r.topicName}</span>
                     <span aria-hidden>·</span>
                     <span>Diubah {r.updatedAtLabel}</span>
@@ -192,6 +214,14 @@ export function QuestionBulkList({ rows }: { rows: BulkQuestionItem[] }) {
                   </div>
                 </div>
               </Link>
+              <button
+                type="button"
+                onClick={() => handleQuickDelete(r.id)}
+                disabled={pending}
+                className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                Hapus
+              </button>
             </li>
           );
         })}

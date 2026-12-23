@@ -46,6 +46,7 @@ interface QuestionRow {
   updated_at: string;
   topic_name: string | null;
   package_count: number;
+  duplicate_count: number;
 }
 
 export default async function QuestionsPage({ searchParams }: PageProps<"/admin/soal">) {
@@ -58,6 +59,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
   const paket = param(sp.paket);
   const paketCount = PAKET_COUNT_OPTIONS.some((o) => o.value === param(sp.paket_count)) ? param(sp.paket_count) : "";
   const difficulty = QUESTION_DIFFICULTIES.find((d) => d === param(sp.difficulty)) ?? "";
+  const duplikat = param(sp.duplikat) === "1";
   const page = pageParam(sp.page);
 
   const supabase = await createClient();
@@ -74,6 +76,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
       p_paket: paket || null,
       p_paket_count: paketCount || null,
       p_difficulty: difficulty || null,
+      p_duplicates_only: duplikat,
       p_limit: PAGE_SIZE,
       p_offset: from,
     }),
@@ -85,7 +88,18 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
 
   const qs = (overrides: Record<string, string | number>) => {
     const p = new URLSearchParams();
-    const all = { q, subtest, topic, status, paket, paket_count: paketCount, difficulty, page, ...overrides };
+    const all = {
+      q,
+      subtest,
+      topic,
+      status,
+      paket,
+      paket_count: paketCount,
+      difficulty,
+      duplikat: duplikat ? "1" : "",
+      page,
+      ...overrides,
+    };
     for (const [k, v] of Object.entries(all)) if (v && !(k === "page" && v === 1)) p.set(k, String(v));
     const s = p.toString();
     return s ? `/admin/soal?${s}` : "/admin/soal";
@@ -176,8 +190,29 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
               Reset
             </Link>
           </div>
+          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-8">
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                name="duplikat"
+                value="1"
+                defaultChecked={duplikat}
+                className="size-4 accent-brand-600"
+              />
+              <span>Hanya tampilkan soal duplikat (teks sama)</span>
+            </label>
+          </div>
         </form>
       </Card>
+
+      {duplikat && (
+        <div className="mb-4">
+          <Notice tone="info">
+            Menampilkan soal dengan teks yang sama secara bersebelahan. Periksa jumlah paket yang memakainya, lalu
+            klik <strong>Hapus</strong> pada salah satu soal duplikat.
+          </Notice>
+        </div>
+      )}
 
       {error && <Notice tone="error">Gagal memuat soal. Coba muat ulang halaman.</Notice>}
       {!error && rows.length === 0 && (
@@ -204,6 +239,7 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
             topicName: r.topic_name ?? "Tanpa sub-materi",
             updatedAtLabel: formatDate(r.updated_at),
             packageCount: r.package_count,
+            duplicateCount: r.duplicate_count,
             hasImage: Boolean(r.image_url),
             isActive: r.is_active,
           }))}

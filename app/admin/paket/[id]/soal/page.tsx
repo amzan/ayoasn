@@ -17,7 +17,7 @@ import {
   SubtestBadge,
 } from "@/components/admin/ui";
 import { DIFFICULTY_LABEL } from "@/lib/admin/package-input";
-import { type QuestionDifficulty, SUBTESTS } from "@/lib/admin/question-input";
+import { QUESTION_DIFFICULTIES, QUESTION_DIFFICULTY_LABEL, type QuestionDifficulty, SUBTESTS } from "@/lib/admin/question-input";
 import { escapeLike, listTopics, pageParam, param } from "@/lib/admin/queries";
 import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
@@ -61,7 +61,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
   if (!UUID.test(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: pkg }, { data: statusData }, { data: assignedData }, topics] = await Promise.all([
+  const [{ data: pkg }, { data: statusData }, { data: assignedData }, { data: stockData }, topics] = await Promise.all([
     supabase.from("packages").select("id, title, difficulty, is_published, is_practice").eq("id", id).maybeSingle(),
     supabase.rpc("admin_package_status", { p_package_id: id }),
     supabase
@@ -69,6 +69,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
       .select("position, question:questions(id, subtest, difficulty, body, is_active, topic:topics(name))")
       .eq("package_id", id)
       .order("position"),
+    supabase.rpc("admin_unused_question_stock"),
     listTopics(supabase),
   ]);
   if (!pkg) notFound();
@@ -76,6 +77,10 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
   const sections = (statusData ?? []) as SectionStatus[];
   const assigned = (assignedData ?? []) as unknown as AssignedRow[];
   const complete = isComplete(sections);
+  const stockRows = (stockData ?? []) as { subtest: Subtest; difficulty: QuestionDifficulty; count: number }[];
+  const stockMap = new Map<string, number>();
+  for (const r of stockRows) stockMap.set(`${r.subtest}:${r.difficulty}`, r.count);
+  const missingSections = sections.filter((s) => s.assigned < s.question_count);
   const diffCounts = { sedang: 0, sulit: 0, sangat_sulit: 0 };
   for (const row of assigned) {
     const d = row.question.difficulty ?? "sedang";
@@ -159,7 +164,7 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
         </div>
       )}
 
-      <Card className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-sm">
             <span className="font-semibold">Kelengkapan</span>
@@ -169,15 +174,60 @@ export default async function PackageQuestionsPage({ params, searchParams }: Pag
           <SectionProgress sections={sections} />
         </div>
         {!complete && sections.length > 0 && (
-          <ActionForm action={autofillPackage.bind(null, id)} className="sm:max-w-xs">
-            <SubmitButton variant="secondary" pendingText="Mengisi…">
-              Isi kekurangan secara acak
-            </SubmitButton>
-            <p className="mt-1 text-xs text-slate-500">
-              {pkg.is_practice
-                ? "Mengambil soal aktif acak sesuai subtes."
-                : "Mengutamakan soal yang belum/jarang dipakai paket lain, dengan semua sub topik terwakili secara proporsional."}
+          <ActionForm action={autofillPackage.bind(null, id)} className="w-full space-y-2 lg:max-w-md">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                name="difficulty"
+                required
+                defaultValue=""
+                aria-label="Pilih level kesulitan soal"
+                className={inputClass}
+              >
+                <option value="" disabled>
+                  Pilih level soal…
+                </option>
+                {QUESTION_DIFFICULTIES.map((d) => (
+                  <option key={d} value={d}>
+                    Level: {QUESTION_DIFFICULTY_LABEL[d]}
+                  </option>
+                ))}
+              </select>
+              <SubmitButton variant="secondary" pendingText="Mengisi…">
+                Isi otomatis
+              </SubmitButton>
+            </div>
+            <p className="text-xs text-slate-500">
+              Hanya mengambil soal yang <strong>belum dipakai paket lain</strong> sesuai level yang dipilih
+              {pkg.is_practice ? "." : ", dengan sub-topik terwakili proporsional."}
             </p>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              <p className="font-semibold text-slate-700">Stok soal belum terpakai untuk kekurangan paket ini:</p>
+              <ul className="mt-1 space-y-0.5">
+                {QUESTION_DIFFICULTIES.map((d) => {
+                  const summary = missingSections.map((s) => {
+                    const need = s.question_count - s.assigned;
+                    const avail = stockMap.get(`${s.subtest}:${d}`) ?? 0;
+                    const short = avail < need;
+                    return (
+                      <span key={s.subtest} className={short ? "font-semibold text-amber-700" : ""}>
+                        {s.subtest} {avail}/{need}
+                      </span>
+                    );
+                  });
+                  return (
+                    <li key={d} className="flex flex-wrap items-center gap-x-2">
+                      <span className="font-medium text-slate-800">{QUESTION_DIFFICULTY_LABEL[d]}:</span>
+                      {summary.map((node, idx) => (
+                        <span key={idx}>
+                          {idx > 0 && " · "}
+                          {node}
+                        </span>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </ActionForm>
         )}
       </Card>

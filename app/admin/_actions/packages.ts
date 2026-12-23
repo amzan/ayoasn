@@ -4,7 +4,7 @@ import { refresh, revalidateTag } from "next/cache";
 import { PACKAGES_TAG } from "@/lib/public-packages";
 import { z } from "zod";
 import { packageSchema } from "@/lib/admin/package-input";
-import { issueMessages } from "@/lib/admin/question-input";
+import { issueMessages, QUESTION_DIFFICULTIES, QUESTION_DIFFICULTY_LABEL, type QuestionDifficulty } from "@/lib/admin/question-input";
 import { fail, forbidden, getAdminClient } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
 
@@ -29,9 +29,11 @@ export async function savePackage(id: string | null, input: unknown): Promise<Ac
   revalidateTag(PACKAGES_TAG, "max"); // halaman publik /tryout/[slug] & sitemap
 
   if (!id) {
-    // Paket baru langsung diisi soal (prioritas: belum/jarang terpakai, sub topik proporsional).
-    // Gagal mengisi tidak membatalkan paket; admin masih bisa mengisi manual.
-    await admin.supabase.rpc("admin_autofill_package", { p_package_id: data as string });
+    // Paket baru langsung diisi soal sesuai level kesulitan yang dipilih & belum dipakai paket lain.
+    await admin.supabase.rpc("admin_autofill_package", {
+      p_package_id: data as string,
+      p_difficulty: parsed.data.difficulty,
+    });
     return { ok: true, redirectTo: `/admin/paket/${data as string}/soal?created=1` };
   }
   refresh();
@@ -114,15 +116,45 @@ export async function movePackageQuestion(packageId: string, questionId: string,
   return { ok: true };
 }
 
-export async function autofillPackage(packageId: string): Promise<ActionResult> {
+export async function autofillPackage(packageId: string, formData?: FormData): Promise<ActionResult> {
   const admin = await getAdminClient();
   if (!admin) return forbidden();
-  const { data, error } = await admin.supabase.rpc("admin_autofill_package", { p_package_id: packageId });
+
+  let difficulty: QuestionDifficulty | null = null;
+  if (formData) {
+    const raw = String(formData.get("difficulty") ?? "").trim();
+    if (!QUESTION_DIFFICULTIES.includes(raw as QuestionDifficulty)) {
+      return fail("Pilih level kesulitan soal (Sedang, Sulit, atau Sangat Sulit) terlebih dahulu.");
+    }
+    difficulty = raw as QuestionDifficulty;
+  }
+
+  const { data, error } = await admin.supabase.rpc("admin_autofill_package", {
+    p_package_id: packageId,
+    p_difficulty: difficulty,
+  });
   if (error) return fail(error);
+
+  const { data: statusData } = await admin.supabase.rpc("admin_package_status", { p_package_id: packageId });
+  const missing = ((statusData ?? []) as { subtest: string; question_count: number; assigned: number }[]).filter(
+    (s) => s.assigned < s.question_count,
+  );
   refresh();
+
   const n = data as number;
+  const levelText = difficulty ? ` level ${QUESTION_DIFFICULTY_LABEL[difficulty]}` : "";
+
+  if (missing.length > 0) {
+    const detail = missing.map((s) => `${s.subtest} kurang ${s.question_count - s.assigned} soal`).join(", ");
+    return fail(
+      `Stok soal${levelText} yang belum dipakai paket lain tidak mencukupi! ` +
+        (n > 0 ? `${n} soal berhasil ditambahkan, namun ` : "") +
+        `masih kurang: ${detail}.`,
+    );
+  }
+
   return {
     ok: true,
-    message: n > 0 ? `${n} soal acak ditambahkan.` : "Tidak ada soal tambahan: paket sudah lengkap atau bank soal kurang.",
+    message: n > 0 ? `${n} soal${levelText} ditambahkan (eksklusif, belum dipakai paket lain).` : "Paket sudah lengkap.",
   };
 }

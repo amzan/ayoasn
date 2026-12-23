@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { EvaluationSummary, type LatestAttempt } from "@/components/exam/EvaluationSummary";
+import { ScoreProgressMonitor } from "@/components/ScoreProgressMonitor";
 import { TryoutCard } from "@/components/TryoutCard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -54,7 +55,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     supabase
       .from("attempts")
       .select(
-        "id, package_id, status, started_at, submitted_at, score_total, blank_count, section_results, passed, package:packages(title, is_practice)",
+        "id, package_id, status, started_at, submitted_at, score_total, score_twk, score_tiu, score_tkp, blank_count, section_results, passed, package:packages(title, is_practice)",
       )
       .neq("status", "in_progress")
       .eq("user_id", user.id)
@@ -107,10 +108,23 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const finished = (done ?? []) as unknown as (LatestAttempt & {
     passed: boolean;
     package_id: string;
+    score_twk: number | null;
+    score_tiu: number | null;
+    score_tkp: number | null;
     package: { title: string; is_practice: boolean };
   })[];
   // Statistik & riwayat hanya untuk tryout; hasil latihan tampil di kartu Latihan Materi.
   const history = finished.filter((h) => !h.package.is_practice);
+  const progressAttempts = [...history].reverse().map((h) => ({
+    id: h.id,
+    title: h.package.title,
+    submittedAt: h.submitted_at,
+    scoreTotal: h.score_total,
+    scoreTwk: h.score_twk,
+    scoreTiu: h.score_tiu,
+    scoreTkp: h.score_tkp,
+    passed: h.passed,
+  }));
   const lastPractice = new Map<string, (typeof finished)[number]>();
   for (const h of finished) if (h.package.is_practice && !lastPractice.has(h.package_id)) lastPractice.set(h.package_id, h);
   const best = Math.max(0, ...history.map((h) => h.score_total));
@@ -123,7 +137,6 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
     },
     { label: "Lulus ambang batas", value: history.filter((h) => h.passed).length },
   ];
-  const recent = history.slice(0, 10).reverse(); // grafik: 10 terakhir, lama → baru
   const fmtDate = (iso: string) =>
     new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(new Date(iso));
 
@@ -199,31 +212,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         </Suspense>
       )}
 
-      {recent.length > 1 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-semibold">Perkembangan skor</h2>
-          <p className="text-xs text-slate-500">10 tryout terakhir · hijau = lulus ambang batas</p>
-          <ol className="mt-4 flex h-40 items-end gap-1" aria-label="Skor 10 tryout terakhir">
-            {recent.map((h) => (
-              <li
-                key={h.id}
-                className="flex h-full flex-1 flex-col justify-end"
-                title={`${fmtDate(h.submitted_at)}: ${h.score_total}`}
-              >
-                <span className="text-center text-[11px] text-slate-500 tabular-nums">{h.score_total}</span>
-                <div
-                  className={`rounded-t ${h.passed ? "bg-emerald-500" : "bg-brand-400"}`}
-                  style={{ height: `${(h.score_total / Math.max(1, best)) * 85}%` }}
-                />
-                <span className="sr-only">
-                  {fmtDate(h.submitted_at)}, {h.package.title}: skor {h.score_total}
-                  {h.passed ? ", lulus" : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <ScoreProgressMonitor attempts={progressAttempts} />
 
       <section>
         <h2 className="mb-3 font-semibold">Paket tryout</h2>

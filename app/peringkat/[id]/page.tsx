@@ -63,7 +63,7 @@ async function Board({ params }: { params: PageProps<"/peringkat/[id]">["params"
       <div>
         <h1 className="text-xl font-bold">Peringkat</h1>
         <p className="text-sm text-slate-500">
-          {pkg.title} · {lb.total_participants.toLocaleString("id-ID")} peserta · skor terbaik 10 hari terakhir (reset otomatis tiap 10 hari)
+          {pkg.title} · {lb.total_participants.toLocaleString("id-ID")} peserta · skor terbaik 5 hari terakhir (reset otomatis tiap 5 hari)
         </p>
       </div>
 

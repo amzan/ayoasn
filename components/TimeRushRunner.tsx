@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { evaluateTimeRush, startTimeRush } from "@/app/time-rush/actions";
 import { RichText } from "@/components/exam/RichText";
+import { WhatsAppChannelCta } from "@/components/WhatsAppChannelCta";
 import {
   TIME_RUSH_MS,
   TIME_RUSH_SECONDS,
@@ -310,6 +311,8 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
             </Link>
           </div>
         </div>
+
+        <WhatsAppChannelCta />
       </div>
     );
   }

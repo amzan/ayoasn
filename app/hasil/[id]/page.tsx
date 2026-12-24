@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PassConfetti } from "@/components/exam/PassConfetti";
 import { SiteHeader } from "@/components/SiteHeader";
+import { WhatsAppChannelCta } from "@/components/WhatsAppChannelCta";
 import { requireUser } from "@/lib/auth";
 import { rpcErrorCode } from "@/lib/errors";
 import type { AttemptResult } from "@/lib/exam/types";
@@ -129,6 +130,8 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
           →
         </span>
       </Link>
+
+      {practice && <WhatsAppChannelCta />}
 
       <div className="flex flex-wrap gap-3">
         <Link

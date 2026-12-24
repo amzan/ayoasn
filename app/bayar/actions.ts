@@ -38,6 +38,26 @@ export async function buyHematBundle() {
   await order({ p_bundle_id: HEMAT_BUNDLE_ID });
 }
 
+/** Terapkan kode voucher ke order pending milik peserta. */
+export async function applyVoucher(orderId: string, formData: FormData) {
+  if (!(await getSessionUser())) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
+  const code = String(formData.get("code") ?? "").trim().toUpperCase();
+  if (!code) redirect(`/bayar/${orderId}?error=VOUCHER_INVALID`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("apply_order_voucher", { p_order_id: orderId, p_code: code });
+  if (error) redirect(`/bayar/${orderId}?error=${rpcErrorCode(error) ?? "VOUCHER_INVALID"}`);
+  redirect(`/bayar/${orderId}?voucher=ok`);
+}
+
+/** Hapus kode voucher dari order pending milik peserta. */
+export async function removeVoucher(orderId: string) {
+  if (!(await getSessionUser())) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_order_voucher", { p_order_id: orderId });
+  if (error) redirect(`/bayar/${orderId}?error=${rpcErrorCode(error) ?? "UNKNOWN"}`);
+  redirect(`/bayar/${orderId}`);
+}
+
 /** Buka checkout Mayar untuk order pending milik peserta. */
 export async function payWithMayar(orderId: string) {
   const user = await getSessionUser();

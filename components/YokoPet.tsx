@@ -94,23 +94,46 @@ export function YokoPet({ dialogs }: { dialogs: string[] }) {
         />
       </div>
 
-      {/* Karakter Yoko */}
+      {/* Karakter Yoko transparan + animasi */}
       <button
         type="button"
         onClick={() => setDialogIdx((i) => (i + 1) % dialogs.length)}
         title="Klik Yoko untuk ganti sapaan"
-        className="pointer-events-auto relative cursor-pointer focus-visible:rounded-xl"
+        className="pointer-events-auto relative bg-transparent p-0 cursor-pointer focus-visible:rounded-xl"
       >
+        {isJoget && (
+          <>
+            <span
+              aria-hidden
+              className="animate-yoko-note pointer-events-none absolute -top-2 left-2 text-sm font-extrabold text-accent-400 drop-shadow"
+            >
+              ♪
+            </span>
+            <span
+              aria-hidden
+              style={{ animationDelay: "0.65s" }}
+              className="animate-yoko-note pointer-events-none absolute -top-1 right-2 text-base font-extrabold text-brand-500 drop-shadow"
+            >
+              ♫
+            </span>
+          </>
+        )}
         <div className={motionClass}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/yoko-pet.png"
             alt="Yoko — Maskot AyoASN"
-            className={`h-24 w-auto select-none object-contain drop-shadow-[0_8px_12px_rgba(16,36,81,0.28)] transition-transform duration-300 sm:h-28 ${
+            className={`h-24 w-auto select-none object-contain drop-shadow-[0_6px_10px_rgba(16,36,81,0.22)] transition-transform duration-300 sm:h-28 ${
               stage === "walk-left" ? "-scale-x-100" : "scale-x-100"
             }`}
           />
         </div>
+        <span
+          aria-hidden
+          className={`mx-auto -mt-1 block h-2 rounded-full bg-brand-950/20 blur-[2px] transition-all duration-300 ${
+            isJoget || isWalking ? "w-14 opacity-70" : "w-16 opacity-90"
+          }`}
+        />
       </button>
     </div>
   );

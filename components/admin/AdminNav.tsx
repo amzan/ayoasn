@@ -13,7 +13,6 @@ const LINKS = [
   { href: "/admin/voucher", label: "Voucher" },
   { href: "/admin/toakbar", label: "Tryout Akbar" },
   { href: "/admin/popup", label: "Iklan Pop Up" },
-  { href: "/admin/pet", label: "Pet Yoko" },
   { href: "/admin/transaksi", label: "Transaksi" },
   { href: "/admin/affiliate", label: "Affiliate" },
   { href: "/admin/artikel", label: "Artikel" },

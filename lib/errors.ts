@@ -36,7 +36,6 @@ const MESSAGES: Record<string, string> = {
   INVALID_QUESTION_DATA: "Data soal tidak valid.",
   INVALID_PACKAGE_DATA: "Data paket tidak valid.",
   INVALID_FLASH_SALE_DATA: "Pengaturan Flash Sale tidak valid.",
-  INVALID_PET_DATA: "Pengaturan Pet Yoko tidak valid.",
   QUESTION_NOT_FOUND: "Soal tidak ditemukan.",
   QUESTION_IN_USE: "Soal sudah pernah dikerjakan peserta.",
   PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",

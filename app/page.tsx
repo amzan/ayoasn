@@ -10,11 +10,9 @@ import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { IndonesiaDotMap } from "@/components/IndonesiaDotMap";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
-import { YokoPet } from "@/components/YokoPet";
 import { SITE_URL } from "@/lib/env";
 import { formatEventTime, getEventStatus, getLatestToAkbarId } from "@/lib/events";
 import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
-import { getPetSettings } from "@/lib/pet-settings";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { BUNDLE_ID, listActiveBundles, rupiah } from "@/lib/payments";
@@ -268,17 +266,8 @@ export default function HomePage() {
       <Suspense>
         <RecentActivity />
       </Suspense>
-      <Suspense>
-        <YokoPetGate />
-      </Suspense>
     </>
   );
-}
-
-async function YokoPetGate() {
-  const pet = await getPetSettings();
-  if (!pet.enabled) return null;
-  return <YokoPet dialogs={pet.dialogs} />;
 }
 
 /** Pop up aktivitas sungguhan (nama disingkat); tidak tampil bila belum ada data. */

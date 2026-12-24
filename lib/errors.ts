@@ -22,6 +22,8 @@ const MESSAGES: Record<string, string> = {
   TIME_UP: "Waktu ujian telah habis.",
   INVALID_QUESTION: "Soal tidak valid untuk ujian ini.",
   INVALID_OPTION: "Pilihan jawaban tidak valid.",
+  INVALID_REVIEW_DATA: "Pilih rating 1–5 bintang (komentar maksimal 300 karakter).",
+  REVIEW_ALREADY_EXISTS: "Kamu sudah pernah mengirimkan ulasan tryout.",
   // Acara (Tryout Akbar)
   EVENT_NOT_FOUND: "Acara tidak ditemukan.",
   INVALID_EVENT_DATA: "Pengaturan acara tidak valid.",
@@ -34,6 +36,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_QUESTION_DATA: "Data soal tidak valid.",
   INVALID_PACKAGE_DATA: "Data paket tidak valid.",
   INVALID_FLASH_SALE_DATA: "Pengaturan Flash Sale tidak valid.",
+  INVALID_PET_DATA: "Pengaturan Pet Yoko tidak valid.",
   QUESTION_NOT_FOUND: "Soal tidak ditemukan.",
   QUESTION_IN_USE: "Soal sudah pernah dikerjakan peserta.",
   PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",

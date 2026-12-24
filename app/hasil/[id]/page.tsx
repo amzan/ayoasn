@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PassConfetti } from "@/components/exam/PassConfetti";
+import { TryoutReviewCard } from "@/components/exam/TryoutReviewCard";
 import { SiteHeader } from "@/components/SiteHeader";
 import { WhatsAppChannelCta } from "@/components/WhatsAppChannelCta";
 import { requireUser } from "@/lib/auth";
@@ -30,7 +31,7 @@ export default function ResultPage({ params }: PageProps<"/hasil/[id]">) {
 async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  await requireUser(`/hasil/${id}`);
+  const user = await requireUser(`/hasil/${id}`);
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_attempt_result", { p_attempt_id: id });
@@ -41,9 +42,23 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
     throw new Error("Gagal memuat hasil.");
   }
   const r = data as AttemptResult;
-  const { data: pkg } = await supabase.from("packages").select("is_practice").eq("id", r.package.id).maybeSingle();
+  const [{ data: pkg }, { data: existingReview }, { data: firstTryout }] = await Promise.all([
+    supabase.from("packages").select("is_practice").eq("id", r.package.id).maybeSingle(),
+    supabase.from("tryout_reviews").select("id").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("attempts")
+      .select("id, package:packages!inner(is_practice)")
+      .eq("user_id", user.id)
+      .neq("status", "in_progress")
+      .eq("package.is_practice", false)
+      .order("submitted_at", { ascending: true, nullsFirst: false })
+      .order("started_at", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  ]);
   // Latihan Materi: tanpa label lulus/ambang batas & tanpa peringkat.
   const practice = pkg?.is_practice ?? false;
+  const showReviewForm = !practice && !existingReview && firstTryout?.id === id;
   const max = r.sections.reduce((n, s) => n + s.max_score, 0);
 
   return (
@@ -132,6 +147,7 @@ async function Result({ params }: { params: PageProps<"/hasil/[id]">["params"] }
       </Link>
 
       {practice && <WhatsAppChannelCta />}
+      {showReviewForm && <TryoutReviewCard attemptId={id} />}
 
       <div className="flex flex-wrap gap-3">
         <Link

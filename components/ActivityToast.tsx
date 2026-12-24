@@ -8,6 +8,7 @@ export interface Activity {
   // Kosong/tidak ada sampai migrasi 20261210000020 diterapkan.
   top?: { rank: number; name: string | null; score: number }[];
   purchases?: { name: string | null; title: string; at: string }[];
+  reviews?: { name: string | null; rating: number; comment: string | null; title: string; at: string }[];
 }
 
 interface Item {
@@ -16,11 +17,21 @@ interface Item {
   sub?: string;
 }
 
-/** Susun selang-seling (pembelian, peringkat, tryout selesai) agar semua jenis cepat terlihat. */
-export function activityItems({ recent, week_users, top = [], purchases = [] }: Activity): Item[] {
+/** Susun selang-seling (pembelian, ulasan, peringkat, tryout selesai) agar semua jenis cepat terlihat. */
+export function activityItems({ recent, week_users, top = [], purchases = [], reviews = [] }: Activity): Item[] {
   const who = (name: string | null) => name ?? "Seorang peserta";
   const groups: Item[][] = [
     purchases.map((p) => ({ icon: "🛒", text: `${who(p.name)} baru saja membeli ${p.title}`, sub: ago(p.at) })),
+    reviews.map((rv) => {
+      const stars = "★".repeat(Math.max(1, Math.min(5, rv.rating)));
+      return {
+        icon: "💬",
+        text: rv.comment
+          ? `${who(rv.name)} (${stars}): "${rv.comment}"`
+          : `${who(rv.name)} memberi rating ${stars} untuk model soal ${rv.title}`,
+        sub: `${rv.title} · ${ago(rv.at)}`,
+      };
+    }),
     top.map((t) => ({ icon: "🏆", text: `${who(t.name)} meraih peringkat ${t.rank} dengan skor ${t.score}`, sub: "Peringkat gabungan semua tryout" })),
     recent.map((r) => ({ icon: "✓", text: `${who(r.name)} baru saja menyelesaikan ${r.title}`, sub: ago(r.at) })),
   ];

@@ -1,4 +1,4 @@
-// Cadangan terenkripsi database (semua tabel public + akun login) dan gambar soal produksi.
+// Cadangan terenkripsi database (semua tabel public dan game + akun login) dan gambar soal produksi.
 // Hanya membaca, lewat Supabase CLI yang sudah login & link. Cara pakai: README "Cadangan & pemulihan".
 //   node scripts/backup.mjs [tabel …]         cadangkan (tanpa nama tabel = semuanya)
 //   node scripts/backup.mjs restore FILE.enc  ubah menjadi file .sql
@@ -55,22 +55,26 @@ async function backup(only) {
   const tables = query(`
     select n.nspname || '.' || c.relname as name,
            (select jsonb_agg(quote_ident(a.attname) order by a.attnum) from pg_attribute a
-             where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '') as cols
+             where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated = '') as cols,
+           (select string_agg(quote_ident(a.attname), ', ' order by a.attnum) from pg_index i
+             join pg_attribute a on a.attrelid = c.oid and a.attnum = any(i.indkey)
+             where i.indrelid = c.oid and i.indisprimary) as pk
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'p')
-      and (n.nspname = 'public' or n.nspname || '.' || c.relname in (${AUTH_TABLES.map((t) => `'${t}'`).join(", ")}))
+      and (n.nspname in ('public', 'game') or n.nspname || '.' || c.relname in (${AUTH_TABLES.map((t) => `'${t}'`).join(", ")}))
     order by n.nspname, c.relname`).filter((t) => only.length === 0 || only.includes(t.name));
   if (tables.length < Math.max(only.length, 1)) throw new Error("Ada tabel yang tidak ditemukan.");
 
   const data = { createdAt: new Date().toISOString(), tables: [] };
-  for (const { name, cols } of tables) {
+  for (const { name, cols, pk } of tables) {
     const total = query(`select count(*)::int as n from ${name}`)[0].n;
     const rows = [];
-    while (rows.length < total) {
-      const page = query(
-        `select to_jsonb(t) as r from (select * from ${name} order by ctid limit ${PAGE} offset ${rows.length}) t`,
+    // Urut primary key dan baca sampai habis: baris yang berubah atau bertambah di sela halaman (game sedang dimainkan)
+    // paling-paling tercatat dua kali, tidak terlewat. ctid berpindah setiap kali baris diubah.
+    for (let page; !page || page.length === PAGE; ) {
+      page = query(
+        `select to_jsonb(t) as r from (select * from ${name} order by ${pk ?? "ctid"} limit ${PAGE} offset ${rows.length}) t`,
       );
-      if (page.length === 0) break;
       for (const p of page) rows.push(p.r);
     }
     if (rows.length < total) throw new Error(`${name}: hanya ${rows.length} dari ${total} baris terbaca.`);
@@ -131,6 +135,10 @@ function restore(file) {
           `select ${cols.join(", ")} from jsonb_populate_recordset(null::${name}, ${tag}${json}${tag}::jsonb)\n` +
           "on conflict do nothing;",
       );
+    }
+    // Nomor otomatis dilanjutkan dari yang terbesar, agar baris baru tidak bentrok.
+    if (typeof rows[0]?.id === "number") {
+      sql.push(`select setval(s::regclass, (select max(id) from ${name})) from pg_get_serial_sequence('${name}', 'id') s where s is not null;`);
     }
   }
   sql.push("commit;", "");

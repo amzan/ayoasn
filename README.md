@@ -185,6 +185,7 @@ where user_id = (select id from auth.users where email = 'email-anda@gmail.com')
 ## Cadangan & pemulihan
 
 Cadangan di luar Supabase adalah pertahanan utama bila data dihapus atau disandera (ransomware, akun dibobol).
+Isinya semua tabel `public`, data game Meowi Quest (schema `game`), dan akun login.
 Butuh `npx supabase login` + `npx supabase link`; database produksi hanya dibaca.
 
 ```powershell

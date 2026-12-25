@@ -488,6 +488,88 @@ await test("anon tidak bisa memulai ujian", async () => {
   );
 });
 
+console.log("\nTime Rush");
+await test("Time Rush: anon ditolak; peserta dapat soal tanpa kunci; tabel sesi tertutup", async () => {
+  await expectError(asAnon((tx) => tx.query(`select public.start_time_rush('TWK')`)), /permission denied/);
+  await expectError(rpc(U2, "start_time_rush", { p_subtest: "XYZ" }), /INVALID_SUBTEST/);
+  const s = await rpc(U2, "start_time_rush", { p_subtest: "TWK" });
+  assert.equal(s.questions.length, 13);
+  assert.equal(new Set(s.questions.map((q) => q.id)).size, 13);
+  const text = JSON.stringify(s);
+  assert.ok(!text.includes("is_correct") && !text.includes("weight"));
+  await expectError(asUser(U2, (tx) => tx.query(`select * from public.time_rush_sessions`)), /permission denied/);
+});
+await test("Time Rush: soal hanya dari paket yang boleh diakses", async () => {
+  const pubs = (await db.query(`select id from public.packages where is_published`)).rows.map((r) => r.id);
+  await db.query(`update public.packages set is_published = false where id = any($1)`, [pubs]);
+  try {
+    await expectError(rpc(U2, "start_time_rush", { p_subtest: "TWK" }), /TIME_RUSH_EMPTY/);
+    assert.equal((await rpc(ADMIN, "start_time_rush", { p_subtest: "TWK" })).questions.length, 13);
+  } finally {
+    await db.query(`update public.packages set is_published = true where id = any($1)`, [pubs]);
+  }
+});
+await test("Time Rush: dinilai di server sekali per sesi, hanya soal di sesi itu", async () => {
+  const s = await rpc(U2, "start_time_rush", { p_subtest: "TIU" });
+  const answers = s.questions.map((q) => ({ question_id: q.id, option_id: correctOpt(q.id) }));
+  // soal di luar sesi diabaikan (bukan oracle kunci jawaban)
+  const outside = keyRows.find((r) => r.subtest === "TWK");
+  answers.push({ question_id: outside.question_id, option_id: outside.id });
+  await expectError(
+    rpc(U1, "evaluate_time_rush", { p_session_id: s.session_id, p_answers: JSON.stringify(answers) }),
+    /TIME_RUSH_NOT_FOUND/,
+  );
+  const r = await rpc(U2, "evaluate_time_rush", { p_session_id: s.session_id, p_answers: JSON.stringify(answers) });
+  assert.equal(Object.keys(r.perfect).length, 16);
+  assert.ok(Object.values(r.perfect).every((v) => v === true));
+  assert.equal(r.perfect[outside.question_id], undefined);
+  await expectError(
+    rpc(U2, "evaluate_time_rush", { p_session_id: s.session_id, p_answers: JSON.stringify(answers) }),
+    /TIME_RUSH_DONE/,
+  );
+  const s2 = await rpc(U2, "start_time_rush", { p_subtest: "TIU" });
+  const wrong = s2.questions.map((q) => ({ question_id: q.id, option_id: wrongOpt(q.id) }));
+  const r2 = await rpc(U2, "evaluate_time_rush", { p_session_id: s2.session_id, p_answers: JSON.stringify(wrong) });
+  assert.ok(Object.values(r2.perfect).every((v) => v === false));
+});
+await test("Time Rush: TKP sempurna = bobot 5; sesi kedaluwarsa & batas sesi per jam", async () => {
+  const s = await rpc(U2, "start_time_rush", { p_subtest: "TKP" });
+  const ans = s.questions.map((q, i) => ({ question_id: q.id, option_id: tkpOpt(q.id, i === 0 ? 4 : 5) }));
+  const r = await rpc(U2, "evaluate_time_rush", { p_session_id: s.session_id, p_answers: JSON.stringify(ans) });
+  assert.equal(Object.values(r.perfect).filter(Boolean).length, s.questions.length - 1);
+
+  const old = await rpc(U2, "start_time_rush", { p_subtest: "TWK" });
+  await db.query(`update public.time_rush_sessions set created_at = now() - interval '1 hour' where id = $1`, [old.session_id]);
+  await expectError(
+    rpc(U2, "evaluate_time_rush", { p_session_id: old.session_id, p_answers: "[]" }),
+    /TIME_RUSH_EXPIRED/,
+  );
+  await db.query(`
+    insert into public.time_rush_sessions (user_id, subtest, question_ids)
+    select $1, 'TWK', '{}' from generate_series(1, 30)`, [U2]);
+  await expectError(rpc(U2, "start_time_rush", { p_subtest: "TWK" }), /TIME_RUSH_LIMIT/);
+  await db.query(`delete from public.time_rush_sessions where user_id = $1`, [U2]);
+});
+
+console.log("\nVoucher");
+await test("voucher privat tidak terlihat peserta, voucher publik terlihat", async () => {
+  const save = (code, isPublic) =>
+    rpc(ADMIN, "admin_save_voucher", {
+      p_id: null, p_code: code, p_description: "", p_discount_type: "percent", p_discount_value: 10,
+      p_starts_at: null, p_ends_at: new Date(Date.now() + 86_400_000).toISOString(), p_is_active: true,
+      p_is_public: isPublic,
+    });
+  await save("UJIPUBLIK", true);
+  await save("UJIPRIVAT", false);
+  const codes = (await asUser(U2, (tx) => tx.query(`select code from public.vouchers`))).rows.map((r) => r.code);
+  assert.ok(codes.includes("UJIPUBLIK"));
+  assert.ok(!codes.includes("UJIPRIVAT"));
+  const adminCodes = (await asUser(ADMIN, (tx) => tx.query(`select code from public.vouchers`))).rows.map((r) => r.code);
+  assert.ok(adminCodes.includes("UJIPRIVAT"));
+  await expectError(asAnon((tx) => tx.query(`select code from public.vouchers`)), /permission denied/);
+  await db.query(`delete from public.vouchers where code in ('UJIPUBLIK', 'UJIPRIVAT')`);
+});
+
 console.log("\nStorage");
 await test("bucket question-images ada; peserta tidak bisa upload, admin bisa", async () => {
   const { rows } = await db.query(`select public from storage.buckets where id = 'question-images'`);
@@ -572,9 +654,9 @@ await test("ubah soal: id opsi tetap, opsi yang dihapus hilang, TKP menyimpan bo
   assert.deepEqual(w.map((r) => r.weight), [3, 5, 1, 2, 4]);
   assert.ok(w.every((r) => r.is_correct === false));
 });
-await test("soal yang pernah dikerjakan tidak bisa dihapus / diubah subtesnya", async () => {
+await test("soal yang pernah dikerjakan tidak bisa diubah subtesnya", async () => {
+  // Sejak migrasi 041 soal terpakai boleh dihapus (lihat uji penghapusan di bawah); subtesnya tetap terkunci.
   const used = (await db.query(`select question_order[1] as q from public.attempts limit 1`)).rows[0].q;
-  await expectDetail(rpc(ADMIN, "admin_delete_question", { p_id: used }), /QUESTION_IN_USE/, /Nonaktifkan/);
   await expectError(saveQ(ADMIN, used, tkp()), /QUESTION_IN_USE/);
   // isi boleh diperbaiki & dinonaktifkan
   await saveQ(ADMIN, used, twk({ body: "Diperbaiki", is_active: false }));
@@ -582,6 +664,19 @@ await test("soal yang pernah dikerjakan tidak bisa dihapus / diubah subtesnya", 
   await rpc(ADMIN, "admin_delete_question", { p_id: QA });
   assert.equal((await db.query(`select 1 from public.questions where id = $1`, [QA])).rows.length, 0);
   await saveQ(ADMIN, used, twk({ body: "Diperbaiki", is_active: true }));
+});
+await test("soal terpakai bisa dihapus: dibersihkan dari paket & urutan percobaan", async () => {
+  await expectError(rpc(U1, "admin_delete_question", { p_id: QA }), /FORBIDDEN/);
+  const extra = await saveQ(ADMIN, null, twk({ body: "Soal sementara terpakai" }));
+  const [att] = (await db.query(`select id from public.attempts limit 1`)).rows;
+  await db.query(
+    `update public.attempts set question_order = question_order || $1::uuid,
+       option_order = option_order || jsonb_build_object($1::text, '[]'::jsonb) where id = $2`, [extra, att.id]);
+  await rpc(ADMIN, "admin_delete_question", { p_id: extra });
+  assert.equal((await db.query(`select 1 from public.questions where id = $1`, [extra])).rows.length, 0);
+  const a = (await db.query(`select question_order, option_order from public.attempts where id = $1`, [att.id])).rows[0];
+  assert.ok(!a.question_order.includes(extra));
+  assert.equal(a.option_order[extra], undefined);
 });
 await test("fungsi internal & admin tidak bisa dipanggil anon / langsung", async () => {
   await expectError(
@@ -658,6 +753,8 @@ await test("simpan paket: validasi slug, ambang batas, & penerbitan paket tidak 
   await rpc(ADMIN, "admin_save_package", { p_id: IMPORT_PKG, p_data: JSON.stringify(base) });
 });
 await test("isi otomatis melengkapi kekurangan; paket lalu bisa diterbitkan & dikerjakan", async () => {
+  // Sejak migrasi 045 isi otomatis hanya memakai soal yang belum dipasang di paket mana pun.
+  await saveQ(ADMIN, null, twk({ body: "Soal TWK cadangan (belum dipasang)" }));
   const added = await rpc(ADMIN, "admin_autofill_package", { p_package_id: IMPORT_PKG });
   assert.equal(added, 1);
   const st = await rpc(ADMIN, "admin_package_status", { p_package_id: IMPORT_PKG });
@@ -728,12 +825,14 @@ await test("isi otomatis tryout: semua sub topik terwakili proporsional, soal be
   assert.equal(await rpc(ADMIN, "admin_autofill_package", { p_package_id: p1 }), 5);
   const picked = (await db.query(`select question_id from public.package_questions where package_id = $1`, [p1])).rows.map((r) => r.question_id);
   const per = (k) => picked.filter((id) => qs[k].includes(id)).length;
-  assert.deepEqual([per("A"), per("B"), per("C")], [3, 1, 1]);
+  // Soal yang sudah dipakai paket lain tidak masuk bank (migrasi 045): bobot A 4, B 3, C 1 → 2/2/1.
+  assert.deepEqual([per("A"), per("B"), per("C")], [2, 2, 1]);
   assert.ok(!picked.some((id) => qs.A.slice(0, 2).includes(id)), "soal yang sudah dipakai paket lain tidak diambil");
 
   const p2 = await mk("uji-isi-latihan");
   await db.query(`update public.packages set is_practice = true where id = $1`, [p2]);
-  assert.equal(await rpc(ADMIN, "admin_autofill_package", { p_package_id: p2 }), 5);
+  // Paket latihan hanya mengambil soal yang belum dipasang di paket mana pun: tersisa A 2, B 1, C 0.
+  assert.equal(await rpc(ADMIN, "admin_autofill_package", { p_package_id: p2 }), 3);
 
   for (const p of [p0, p1, p2]) await rpc(ADMIN, "admin_delete_package", { p_id: p });
   await db.query(`delete from public.questions where topic_id = any($1)`, [[ta, tb, tc]]);
@@ -826,9 +925,17 @@ await db.exec(`
   insert into public.packages (id, category_id, slug, title, is_premium, is_published)
   values ('${LATER}', '10000000-0000-4000-8000-000000000002', 'tambahan', 'Paket Tambahan', true, true);
 `);
+// admin_save_bundle sejak migrasi 035 juga menerima nama & deskripsi: pakai nilai yang tersimpan.
+async function saveBundle(uid, id, price, ids) {
+  const { rows } = await db.query(`select title, description from public.bundles where id = $1`, [id]);
+  return rpc(uid, "admin_save_bundle", {
+    p_bundle_id: id, p_title: rows[0]?.title ?? "Bundel uji", p_description: rows[0]?.description ?? "",
+    p_price: price, p_package_ids: ids,
+  });
+}
 await test("admin_save_bundle: hanya admin, harga & isi tersimpan", async () => {
-  await expectError(rpc(U1, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 1, p_package_ids: [] }), /FORBIDDEN/);
-  await rpc(ADMIN, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 49000, p_package_ids: [PREMIUM] });
+  await expectError(saveBundle(U1, BUNDLE, 1, []), /FORBIDDEN/);
+  await saveBundle(ADMIN, BUNDLE, 49000, [PREMIUM]);
   const { rows } = await asAnon((tx) => tx.query(`select package_id from public.bundle_packages`));
   assert.deepEqual(rows.map((r) => r.package_id), [PREMIUM]);
 });
@@ -841,7 +948,7 @@ await test("beli bundel: order pending dipakai ulang, lunas membuka isi bundel +
   await fulfill(o.id, 49000);
   assert.equal(await rpc(U2, "can_access_package", { p_package_id: PREMIUM }), true);
   assert.equal(await rpc(U2, "can_access_package", { p_package_id: LATER }), false);
-  await rpc(ADMIN, "admin_save_bundle", { p_bundle_id: BUNDLE, p_price: 49000, p_package_ids: [PREMIUM, LATER] });
+  await saveBundle(ADMIN, BUNDLE, 49000, [PREMIUM, LATER]);
   assert.equal(await rpc(U2, "can_access_package", { p_package_id: LATER }), true, "tryout baru di bundel");
   assert.equal(await rpc(U1, "can_access_package", { p_package_id: LATER }), false, "bukan pemilik bundel");
   await expectError(rpc(U2, "create_order", { p_bundle_id: BUNDLE }), /ALREADY_OWNED/);
@@ -1063,10 +1170,12 @@ await test("confirm_payment → admin_approve_order membuka akses; notifikasi ti
   await rpc(ADMIN, "admin_approve_order", { p_order_id: o.id });
   assert.equal(await rpc(U1, "can_access_package", { p_package_id: FOR_SALE }), true);
   const n = (await notifs(U1)).slice(before);
+  // Pembelian lunas pertama juga memberi bonus ebook (migrasi 037).
   assert.deepEqual(n.map((x) => x.title).sort(), [
+    "Bonus Gratis: Catatan Belajar SKD 2027",
     "Konfirmasi pembayaran diterima", "Pembayaran berhasil diverifikasi", "Pesanan dibuat",
   ]);
-  assert.ok(n.every((x) => x.href === `/bayar/${o.id}`));
+  assert.ok(n.filter((x) => !x.title.startsWith("Bonus")).every((x) => x.href === `/bayar/${o.id}`));
   assert.equal((await notifs(U2)).filter((x) => x.href === `/bayar/${o.id}`).length, 0, "notifikasi bocor ke peserta lain");
   await expectError(confirmPayment(U1, o.id), /ORDER_NOT_PENDING/);
 });
@@ -1297,9 +1406,23 @@ await test("admin_save_event: hanya admin, validasi jadwal/kuota/diskon, tersimp
   assert.deepEqual([(await rpc(U1, "get_event_status", { p_event_id: EV })).discount_until], [null]);
 });
 await test("admin_create_event_package: paket SKD dari bank soal, terbit bila lengkap, idempoten", async () => {
-  await db.exec(`insert into public.events (id, title, package_slug, starts_at, ends_at, quota)
-                 values ('akbar-uji', 'Akbar Uji', 'akbar-uji', now() + interval '1 day', now() + interval '2 days', 100)`);
+  await db.exec(`insert into public.events (id, title, package_slug, starts_at, ends_at, quota, series)
+                 values ('akbar-uji', 'Akbar Uji', 'akbar-uji', now() + interval '1 day', now() + interval '2 days', 100, 'uji')`);
   await expectError(rpc(U1, "admin_create_event_package", { p_event_id: "akbar-uji" }), /FORBIDDEN/);
+  // Isi otomatis hanya memakai soal yang belum dipasang di paket mana pun (migrasi 045):
+  // siapkan salinan 110 soal demo sebagai bank khusus acara.
+  await db.exec(`
+    create temp table salinan as
+      select pq.question_id as old_id, gen_random_uuid() as new_id
+      from public.package_questions pq where pq.package_id = '${DEMO}';
+    insert into public.questions (id, subtest, topic_id, body, explanation, difficulty)
+      select s.new_id, q.subtest, q.topic_id, q.body || ' (acara)', q.explanation, q.difficulty
+      from salinan s join public.questions q on q.id = s.old_id;
+    insert into public.question_options (question_id, label, body, is_correct, weight)
+      select s.new_id, o.label, o.body, o.is_correct, o.weight
+      from salinan s join public.question_options o on o.question_id = s.old_id;
+    drop table salinan;
+  `);
   const r = await rpc(ADMIN, "admin_create_event_package", { p_event_id: "akbar-uji" });
   assert.deepEqual([r.created, r.added, r.published], [true, 110, true]);
   const { rows } = await db.query(
@@ -1337,7 +1460,7 @@ await test("paket hemat: hanya isi saat membeli; isi diganti tidak menambah akse
   const HEMAT = "30000000-0000-4000-8000-000000000002";
   const H = "a0000000-0000-4000-8000-0000000000b1";
   await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${H}', 'eka@example.test', '{"full_name":"Eka"}')`);
-  const save = (ids) => rpc(ADMIN, "admin_save_bundle", { p_bundle_id: HEMAT, p_price: 35000, p_package_ids: ids });
+  const save = (ids) => saveBundle(ADMIN, HEMAT, 35000, ids);
   const can = (id) => rpc(H, "can_access_package", { p_package_id: id });
   await expectError(rpc(H, "create_order", { p_bundle_id: HEMAT }), /NOT_FOR_SALE/); // kosong
   await save([PREMIUM, FOR_SALE]);

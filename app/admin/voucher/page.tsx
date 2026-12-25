@@ -19,6 +19,7 @@ interface VoucherRow {
   starts_at: string | null;
   ends_at: string;
   is_active: boolean;
+  is_public: boolean;
   created_at: string;
 }
 
@@ -79,7 +80,7 @@ function VoucherForm({ voucher }: { voucher: VoucherRow | null }) {
           />
         </Field>
 
-        <div className="flex items-end pb-2">
+        <div className="flex flex-col justify-end gap-2 pb-2">
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
             <input
               type="checkbox"
@@ -88,6 +89,18 @@ function VoucherForm({ voucher }: { voucher: VoucherRow | null }) {
               className="size-4 accent-brand-600"
             />
             <span>Voucher aktif</span>
+          </label>
+          <label
+            className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800"
+            title="Jika tidak dicentang, kode hanya bisa dipakai oleh yang mengetahuinya (tidak didaftar ke peserta)."
+          >
+            <input
+              type="checkbox"
+              name="is_public"
+              defaultChecked={voucher ? voucher.is_public : true}
+              className="size-4 accent-brand-600"
+            />
+            <span>Tampilkan ke peserta</span>
           </label>
         </div>
       </div>
@@ -144,7 +157,7 @@ export default async function VoucherAdminPage() {
     <>
       <PageHeader
         title="Kode Voucher"
-        description="Buat dan kelola kode voucher diskon (persentase atau nominal) dengan durasi waktu. Voucher aktif dapat dilihat dan dipakai peserta saat transaksi."
+        description="Buat dan kelola kode voucher diskon (persentase atau nominal) dengan durasi waktu. Voucher aktif yang ditandai “Tampilkan ke peserta” terlihat di halaman pembayaran; voucher privat hanya bisa dipakai dengan memasukkan kodenya."
       />
 
       <Card className="mb-6">
@@ -179,6 +192,7 @@ export default async function VoucherAdminPage() {
                       </code>
                       <Badge tone={status.tone}>{status.label}</Badge>
                       <Badge tone="accent">{discountLabel}</Badge>
+                      {!v.is_public && <Badge tone="slate">Privat</Badge>}
                     </div>
                     {v.description && <p className="mt-1.5 text-sm text-slate-700">{v.description}</p>}
                     <p className="mt-1 text-xs text-slate-500">

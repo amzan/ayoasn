@@ -23,6 +23,7 @@ export async function saveVoucher(id: string | null, formData: FormData): Promis
   const startsRaw = str(formData, "starts_at");
   const endsRaw = str(formData, "ends_at");
   const isActive = formData.get("is_active") === "on";
+  const isPublic = formData.get("is_public") === "on";
 
   if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
     return fail("Kode voucher harus 3–32 karakter (huruf, angka, _ atau -).");
@@ -53,6 +54,7 @@ export async function saveVoucher(id: string | null, formData: FormData): Promis
     p_starts_at: startsAt,
     p_ends_at: endsAt,
     p_is_active: isActive,
+    p_is_public: isPublic,
   });
   if (error) return fail(error);
 

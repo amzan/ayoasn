@@ -21,6 +21,8 @@ const nowMs = () => performance.now();
 export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
   const [phase, setPhase] = useState<Phase>("briefing");
   const [error, setError] = useState<string | null>(null);
+  const [needLogin, setNeedLogin] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [questions, setQuestions] = useState<TimeRushQuestion[]>([]);
   const [index, setIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -45,16 +47,19 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
 
   const handleStart = async () => {
     setError(null);
+    setNeedLogin(false);
     setPhase("loading");
     const res = await startTimeRush(config.subtest);
     if (!res.ok) {
       setError(res.message);
+      setNeedLogin(Boolean(res.needLogin));
       setPhase("briefing");
       return;
     }
     answersRef.current = [];
     selectedOptionRef.current = null;
     answerElapsedMsRef.current = null;
+    setSessionId(res.sessionId);
     setQuestions(res.questions);
     setIndex(0);
     setSelectedOption(null);
@@ -100,9 +105,10 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       }
 
       setPhase("submitting");
-      const res = await evaluateTimeRush(config.subtest, nextAnswers);
+      const res = await evaluateTimeRush(config.subtest, sessionId ?? "", nextAnswers);
       if (!res.ok) {
         setError(res.message);
+        setNeedLogin(Boolean(res.needLogin));
         setPhase("briefing");
         advancingRef.current = false;
         return;
@@ -111,7 +117,7 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
       setPhase("done");
       advancingRef.current = false;
     },
-    [config.subtest, index, phase, questions],
+    [config.subtest, index, phase, questions, sessionId],
   );
 
   useEffect(() => {
@@ -202,6 +208,17 @@ export function TimeRushRunner({ config }: { config: TimeRushConfig }) {
         {error && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
+            {needLogin && (
+              <>
+                {" "}
+                <Link
+                  href={`/login?next=${encodeURIComponent(`/time-rush/${config.slug}`)}`}
+                  className="font-semibold underline"
+                >
+                  Masuk sekarang
+                </Link>
+              </>
+            )}
           </p>
         )}
 

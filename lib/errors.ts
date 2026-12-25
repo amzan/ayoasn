@@ -24,6 +24,14 @@ const MESSAGES: Record<string, string> = {
   INVALID_OPTION: "Pilihan jawaban tidak valid.",
   INVALID_REVIEW_DATA: "Pilih rating 1–5 bintang (komentar maksimal 300 karakter).",
   REVIEW_ALREADY_EXISTS: "Kamu sudah pernah mengirimkan ulasan tryout.",
+  // Time Rush
+  INVALID_SUBTEST: "Jenis tes tidak valid.",
+  TIME_RUSH_LIMIT: "Kamu sudah memulai terlalu banyak sesi Time Rush. Coba lagi dalam satu jam.",
+  TIME_RUSH_EMPTY: "Belum ada soal yang bisa kamu akses untuk tes ini.",
+  TIME_RUSH_NOT_FOUND: "Sesi Time Rush tidak ditemukan. Mulai ulang tesnya.",
+  TIME_RUSH_DONE: "Sesi Time Rush ini sudah dinilai. Mulai sesi baru.",
+  TIME_RUSH_EXPIRED: "Sesi Time Rush sudah kedaluwarsa. Mulai sesi baru.",
+  INVALID_ANSWERS: "Data jawaban tidak valid.",
   // Acara (Tryout Akbar)
   EVENT_NOT_FOUND: "Acara tidak ditemukan.",
   INVALID_EVENT_DATA: "Pengaturan acara tidak valid.",

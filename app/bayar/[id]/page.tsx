@@ -65,6 +65,7 @@ async function Payment({
       .from("vouchers")
       .select("id, code, description, discount_type, discount_value, ends_at")
       .eq("is_active", true)
+      .eq("is_public", true)
       .gt("ends_at", new Date().toISOString())
       .order("created_at", { ascending: false })
       .limit(5),

@@ -57,16 +57,18 @@ async function Payment({
       .select(
         "id, amount, discount_amount, voucher_code, voucher_discount_amount, status, created_at, paid_at, confirmed_at, " +
           `package:packages(${PACKAGE_DETAIL}), ` +
-          `bundle:bundles(title, grants_new_packages, bundle_packages(package:packages(${PACKAGE_DETAIL})))`,
+          `bundle:bundles(title, grants_new_packages, bundle_packages(package:packages(${PACKAGE_DETAIL}))), ` +
+          "voucher:vouchers(user_id, ends_at)",
       )
       .eq("id", id)
       .maybeSingle(),
     supabase
       .from("vouchers")
-      .select("id, code, description, discount_type, discount_value, ends_at")
+      .select("id, code, description, discount_type, discount_value, ends_at, user_id, max_discount, orders(id, status, mayar_id)")
       .eq("is_active", true)
-      .eq("is_public", true)
+      .or(`user_id.eq.${user.id},and(user_id.is.null,is_public.eq.true)`)
       .gt("ends_at", new Date().toISOString())
+      .order("user_id", { ascending: true, nullsFirst: false }) // voucher milik sendiri di atas
       .order("created_at", { ascending: false })
       .limit(5),
   ]);
@@ -83,6 +85,7 @@ async function Payment({
     package: PackageDetail | null;
     // package null = paket belum terbit (disembunyikan RLS).
     bundle: { title: string; grants_new_packages: boolean; bundle_packages: { package: PackageDetail | null }[] } | null;
+    voucher: { user_id: string | null; ends_at: string } | null;
   };
   const availableVouchers = (activeVouchersData ?? []) as {
     id: string;
@@ -91,7 +94,14 @@ async function Payment({
     discount_type: "percent" | "fixed";
     discount_value: number;
     ends_at: string;
+    user_id: string | null;
+    max_discount: number | null;
+    orders: { id: string; status: string; mayar_id: string | null }[];
   }[];
+  const myVouchers = availableVouchers.filter((v) => v.user_id);
+  const publicVouchers = availableVouchers.filter((v) => !v.user_id);
+  const hasPromo = order.discount_amount > order.voucher_discount_amount;
+  const voucherExpired = Boolean(order.voucher?.user_id) && new Date(order.voucher!.ends_at) <= new Date();
   const orderNo = order.id.slice(0, 8).toUpperCase();
   const item = order.bundle ? `${order.bundle.title} ${rupiah(order.amount)}` : (order.package?.title ?? "Paket tryout");
 
@@ -168,11 +178,51 @@ async function Payment({
 
       <section className="mt-5 rounded-xl border border-brand-200 bg-brand-50/50 p-4 text-sm">
         <p className="font-bold text-slate-900">Kode Voucher</p>
+        {!order.voucher_code && myVouchers.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            <p className="text-xs font-medium text-slate-600">Voucher kamu:</p>
+            {myVouchers.map((v) => {
+              // Aturan yang sama dengan apply_order_voucher: voucher game hanya menempel di satu pesanan.
+              const other = v.orders.find((o) => o.id !== order.id && (o.status !== "rejected" || o.mayar_id));
+              return (
+                <div key={v.id} className="space-y-1">
+                  {!other && !hasPromo ? (
+                    <VoucherOption orderId={order.id} voucher={v} />
+                  ) : (
+                    <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+                      <strong className="font-extrabold tracking-wide">{v.code}</strong> (−{v.discount_value}%){" "}
+                      {other ? (
+                        <>
+                          masih terpasang di{" "}
+                          <Link href={`/bayar/${other.id}`} className="font-semibold text-brand-700 underline">
+                            pesanan lain
+                          </Link>
+                          . Lanjutkan pesanan itu, atau hapus vouchernya di sana untuk memakainya di sini.
+                        </>
+                      ) : (
+                        "tidak bisa digabung dengan promo di pesanan ini."
+                      )}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-600">
+                    {v.max_discount !== null && `Potongan maksimal ${rupiah(v.max_discount)}. `}
+                    Bayar sebelum {fmt(new Date(v.ends_at))} WIB, setelah itu voucher hangus.
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {order.voucher_code ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-            <div className="text-xs text-emerald-900">
-              <strong className="font-extrabold tracking-wide">{order.voucher_code}</strong> aktif (−
-              {rupiah(order.voucher_discount_amount)})
+          <div
+            className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 ${voucherExpired ? "border-red-200 bg-red-50" : "border-emerald-200 bg-emerald-50"}`}
+          >
+            <div className={`text-xs ${voucherExpired ? "text-red-800" : "text-emerald-900"}`}>
+              <strong className="font-extrabold tracking-wide">{order.voucher_code}</strong>{" "}
+              {voucherExpired ? "sudah hangus" : <>aktif (−{rupiah(order.voucher_discount_amount)})</>}
+              {order.voucher?.user_id && !voucherExpired && (
+                <p className="mt-0.5">Bayar sebelum {fmt(new Date(order.voucher.ends_at))} WIB, setelah itu voucher hangus.</p>
+              )}
             </div>
             <form action={removeVoucher.bind(null, order.id)}>
               <SubmitButton
@@ -202,27 +252,13 @@ async function Payment({
           </form>
         )}
 
-        {availableVouchers.length > 0 && !order.voucher_code && (
+        {publicVouchers.length > 0 && !order.voucher_code && (
           <div className="mt-3 space-y-1.5">
             <p className="text-xs font-medium text-slate-600">Voucher tersedia saat ini:</p>
             <ul className="space-y-1.5">
-              {availableVouchers.map((v) => (
+              {publicVouchers.map((v) => (
                 <li key={v.id}>
-                  <form action={applyVoucher.bind(null, order.id)}>
-                    <input type="hidden" name="code" value={v.code} />
-                    <button
-                      type="submit"
-                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-brand-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-400 hover:bg-brand-50"
-                    >
-                      <div className="min-w-0">
-                        <span className="font-extrabold tracking-wide text-brand-700">{v.code}</span>
-                        {v.description && <p className="truncate text-slate-600">{v.description}</p>}
-                      </div>
-                      <span className="shrink-0 rounded-full bg-accent-400 px-2 py-0.5 text-[11px] font-bold text-brand-950">
-                        {v.discount_type === "percent" ? `−${v.discount_value}%` : `−${rupiah(v.discount_value)}`}
-                      </span>
-                    </button>
-                  </form>
+                  <VoucherOption orderId={order.id} voucher={v} />
                 </li>
               ))}
             </ul>
@@ -230,32 +266,40 @@ async function Payment({
         )}
       </section>
 
-      {voucher === "ok" && order.voucher_code && (
+      {voucher === "ok" && order.voucher_code && !voucherExpired && (
         <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           Voucher <strong>{order.voucher_code}</strong> berhasil diterapkan!
         </p>
       )}
 
-      <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-        <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
-        <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
-        <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
-      </ol>
+      {!voucherExpired && (
+        <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+          <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
+          <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
+          <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
+        </ol>
+      )}
 
-      {typeof error === "string" && (
+      {typeof error === "string" && error !== "VOUCHER_EXPIRED" && (
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {messageForCode(error)}
         </p>
       )}
 
-      <form action={payWithMayar.bind(null, order.id)} className="mt-6">
-        <SubmitButton
-          pendingText="Membuka pembayaran…"
-          className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
-        >
-          Bayar sekarang
-        </SubmitButton>
-      </form>
+      {voucherExpired ? (
+        <p role="alert" className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {messageForCode("VOUCHER_EXPIRED")}
+        </p>
+      ) : (
+        <form action={payWithMayar.bind(null, order.id)} className="mt-6">
+          <SubmitButton
+            pendingText="Membuka pembayaran…"
+            className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
+          >
+            Bayar sekarang
+          </SubmitButton>
+        </form>
+      )}
       {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}
       <a href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">
         Sudah bayar? Cek status
@@ -266,6 +310,32 @@ async function Payment({
 
 const fmt = (d: Date) =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(d);
+
+function VoucherOption({
+  orderId,
+  voucher: v,
+}: {
+  orderId: string;
+  voucher: { code: string; description: string; discount_type: "percent" | "fixed"; discount_value: number };
+}) {
+  return (
+    <form action={applyVoucher.bind(null, orderId)}>
+      <input type="hidden" name="code" value={v.code} />
+      <button
+        type="submit"
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-brand-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-400 hover:bg-brand-50"
+      >
+        <div className="min-w-0">
+          <span className="font-extrabold tracking-wide text-brand-700">{v.code}</span>
+          {v.description && <p className="truncate text-slate-600">{v.description}</p>}
+        </div>
+        <span className="shrink-0 rounded-full bg-accent-400 px-2 py-0.5 text-[11px] font-bold text-brand-950">
+          {v.discount_type === "percent" ? `−${v.discount_value}%` : `−${rupiah(v.discount_value)}`}
+        </span>
+      </button>
+    </form>
+  );
+}
 
 /** Nominal tagihan; tampilkan harga awal dicoret beserta rincian potongan promo/voucher. */
 function Amount({

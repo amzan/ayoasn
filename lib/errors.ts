@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   ORDER_EXPIRED: "Pesanan ini sudah kedaluwarsa. Buat pesanan baru dari dashboard.",
   PAYMENT_LINK_OPEN: "Tautan bayar sebelumnya belum bisa ditutup, jadi voucher belum diubah. Coba lagi sebentar. Bila kamu sudah membayar, muat ulang halaman ini.",
   VOUCHER_INVALID: "Kode voucher tidak ditemukan, sudah kedaluwarsa, atau belum berlaku.",
+  VOUCHER_EXPIRED: "Voucher di pesanan ini sudah hangus. Hapus vouchernya untuk membayar dengan harga normal.",
   VOUCHER_NEEDS_GOOGLE: "Voucher game hanya untuk akun Google. Keluar, lalu masuk dengan Google memakai email yang sama.",
   VOUCHER_NOT_COMBINABLE: "Voucher game tidak bisa digabung dengan promo lain. Pesanan ini sudah mendapat diskon.",
   VOUCHER_IN_USE: "Voucher ini sudah terpasang di pesanan lain. Hapus dulu dari pesanan itu untuk memakainya di sini.",

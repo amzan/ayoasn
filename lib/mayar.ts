@@ -75,7 +75,13 @@ export async function getMayarCheckoutUrl(order: {
   email: string | null;
   mayarId: string | null;
   createdAt: string;
+  /** Voucher dari game: tautan bayar ikut berakhir bersama vouchernya. */
+  voucherEndsAt?: string;
 }): Promise<string | null> {
+  const expiresAt = Math.min(
+    new Date(order.createdAt).getTime() + PAYABLE_MS,
+    order.voucherEndsAt ? new Date(order.voucherEndsAt).getTime() : Infinity,
+  );
   const returnUrl = `${SITE_URL}/bayar/${order.id}`;
   const body: Record<string, unknown> = {
     name: `AyoASN: ${order.title}`,
@@ -83,7 +89,7 @@ export async function getMayarCheckoutUrl(order: {
     email: order.email ?? undefined,
     description: `Order ${order.id}`,
     redirectUrl: returnUrl,
-    expiredAt: new Date(new Date(order.createdAt).getTime() + PAYABLE_MS).toISOString(),
+    expiredAt: new Date(expiresAt).toISOString(),
   };
   const post = () =>
     fetch(`${API}/payments/create`, {

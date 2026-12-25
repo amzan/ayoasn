@@ -17,6 +17,7 @@ const { closeMayarPayment, getMayarCheckoutUrl } = await import("../lib/mayar.ts
 let status = ""; // status di Mayar; "" = tidak dikenal
 let onClose = () => {};
 let log = [];
+let expiredAt = "";
 let saved = [{ id: "o1" }]; // baris yang cocok saat order diperbarui
 globalThis.fetch = (async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
@@ -29,7 +30,10 @@ globalThis.fetch = (async (input, init) => {
     onClose();
     return Response.json({ statusCode: 200, messages: "failed" });
   }
-  if (url.endsWith("/create")) return Response.json({ statusCode: 200, data: { id: "m2", link: "http://bayar" } });
+  if (url.endsWith("/create")) {
+    expiredAt = JSON.parse(init.body).expiredAt;
+    return Response.json({ statusCode: 200, data: { id: "m2", link: "http://bayar" } });
+  }
   if (status === "error") return new Response("rusak", { status: 500 });
   return status ? Response.json({ statusCode: 200, data: { status } }) : Response.json({ statusCode: 404 }, { status: 404 });
 });
@@ -58,6 +62,13 @@ const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: nul
 log = [];
 assert.equal(await getMayarCheckoutUrl(order), "http://bayar");
 assert.match(log[0], /amount=eq\.49000/);
+assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
+const voucherEndsAt = new Date(Date.now() + 3_600_000).toISOString();
+await getMayarCheckoutUrl({ ...order, voucherEndsAt });
+assert.equal(expiredAt, voucherEndsAt);
+await getMayarCheckoutUrl({ ...order, voucherEndsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() });
+assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
+console.log("  ✓ tautan berakhir bersama voucher game, paling lama 7 hari");
 saved = []; // voucher dipasang di tab lain saat tautan sedang dibuat
 assert.equal(await getMayarCheckoutUrl(order), null);
 console.log("  ✓ tautan dengan nominal lama tidak dipakai");

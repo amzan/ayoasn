@@ -10,6 +10,8 @@ import { deleteVoucher, saveVoucher } from "../_actions/vouchers";
 
 export const metadata: Metadata = { title: "Voucher" };
 
+const GAME_LIMIT = 50;
+
 interface VoucherRow {
   id: string;
   code: string;
@@ -149,8 +151,14 @@ function VoucherForm({ voucher }: { voucher: VoucherRow | null }) {
 export default async function VoucherAdminPage() {
   await requireAdmin();
   const supabase = await createClient();
-  const { data } = await supabase.from("vouchers").select("*").order("created_at", { ascending: false });
+  const list = () => supabase.from("vouchers").select("*", { count: "exact" }).order("created_at", { ascending: false });
+  // Voucher dari game dipisah: satu per pemain, bisa jauh lebih banyak daripada voucher buatan admin.
+  const [{ data }, { data: gameData, count: gameCount }] = await Promise.all([
+    list().is("user_id", null),
+    list().not("user_id", "is", null).limit(GAME_LIMIT),
+  ]);
   const vouchers = (data ?? []) as VoucherRow[];
+  const gameVouchers = (gameData ?? []) as VoucherRow[];
   const now = new Date().getTime();
 
   return (
@@ -220,6 +228,41 @@ export default async function VoucherAdminPage() {
             );
           })}
         </div>
+      )}
+
+      {gameVouchers.length > 0 && (
+        <details className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer font-semibold">Dari game ({gameCount})</summary>
+          <p className="mt-2 text-sm text-slate-600">
+            Terbit otomatis dari Meowi Quest: sekali pakai, hanya untuk akun pemenangnya, dan tidak bisa diubah.
+            {(gameCount ?? 0) > GAME_LIMIT && ` Yang tampil hanya ${GAME_LIMIT} terbaru.`}
+          </p>
+          <ul className="mt-3 divide-y divide-slate-200">
+            {gameVouchers.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <code className="font-bold text-brand-800">{v.code}</code>
+                  <Badge tone="accent">{`Diskon ${v.discount_value}%`}</Badge>
+                  {!v.is_active ? (
+                    <Badge tone="slate">Terpakai</Badge>
+                  ) : now >= new Date(v.ends_at).getTime() ? (
+                    <Badge tone="red">Kedaluwarsa</Badge>
+                  ) : (
+                    <Badge tone="green">Aktif</Badge>
+                  )}
+                  <span className="text-xs text-slate-500">sampai {formatWib(v.ends_at)}</span>
+                </div>
+                <ActionButton
+                  action={deleteVoucher.bind(null, v.id)}
+                  variant="danger"
+                  confirmMessage={`Hapus voucher ${v.code}? Pemiliknya tidak bisa memakainya lagi.`}
+                >
+                  Hapus
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

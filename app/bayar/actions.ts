@@ -83,7 +83,7 @@ export async function payWithMayar(orderId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")
-    .select("id, amount, status, mayar_id, created_at, package:packages(title), bundle:bundles(title)")
+    .select("id, amount, status, mayar_id, created_at, package:packages(title), bundle:bundles(title), voucher:vouchers(user_id, ends_at)")
     .eq("id", orderId)
     .eq("user_id", user.id) // RLS juga mengizinkan admin membaca order orang lain
     .maybeSingle();
@@ -96,9 +96,14 @@ export async function payWithMayar(orderId: string) {
     created_at: string;
     package: { title: string } | null;
     bundle: { title: string } | null;
+    voucher: { user_id: string | null; ends_at: string } | null;
   };
   if (o.status !== "pending") redirect(`/bayar/${o.id}`);
   if (isOrderExpired(o.created_at)) redirect(`/bayar/${o.id}?error=ORDER_EXPIRED`);
+
+  // Voucher dari game hangus saat masa pakainya habis, walau sudah terpasang. Voucher biasa tidak terpengaruh.
+  const voucherEndsAt = o.voucher?.user_id ? o.voucher.ends_at : undefined;
+  if (voucherEndsAt && Date.now() >= new Date(voucherEndsAt).getTime()) redirect(`/bayar/${o.id}?error=VOUCHER_EXPIRED`);
 
   const url = isMayarConfigured()
     ? await getMayarCheckoutUrl({
@@ -108,6 +113,7 @@ export async function payWithMayar(orderId: string) {
         email: user.email,
         mayarId: o.mayar_id,
         createdAt: o.created_at,
+        voucherEndsAt,
       })
     : null;
   redirect(url ?? `/bayar/${o.id}?error=PAYMENT_UNAVAILABLE`);

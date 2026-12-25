@@ -1,0 +1,65 @@
+-- Tahap 2: 55 tempat di 5 zona. Lima tempat pertama hanya pindah posisi; ID-nya tetap.
+update game.places p set map_x = v.x, map_y = v.y
+from (values
+  ('balai-kota', 24, 25.4),
+  ('alun-alun', 24, 31.4),
+  ('kantor-pos', 9.8, 31.6),
+  ('catatan-sipil', 16, 31.8),
+  ('gedung-arsip', 3.6, 31.9)
+) v(slug, x, y) where p.slug = v.slug;
+
+insert into game.places (slug, name, zone, sort_order, map_x, map_y) values
+  ('pengadilan', 'Pengadilan', 'Balai Kota', 6, 12.4, 25.5),
+  ('kantor-polisi', 'Kantor Polisi', 'Balai Kota', 7, 35.6, 25.5),
+  ('pemadam-kebakaran', 'Pemadam Kebakaran', 'Balai Kota', 8, 33, 31.8),
+  ('rumah-sakit', 'Rumah Sakit', 'Balai Kota', 9, 42, 25.2),
+  ('monumen-persatuan', 'Monumen Persatuan', 'Balai Kota', 10, 40.6, 31.6),
+  ('menara-jam', 'Menara Jam', 'Balai Kota', 11, 6, 25.2),
+  ('perpustakaan', 'Perpustakaan Kota', 'Distrik Ilmu', 12, 3.4, 5.4),
+  ('sekolah-dasar', 'Sekolah Dasar', 'Distrik Ilmu', 13, 8.8, 5.2),
+  ('universitas', 'Universitas', 'Distrik Ilmu', 14, 14.2, 5.5),
+  ('museum-sejarah', 'Museum Sejarah', 'Distrik Ilmu', 15, 19.6, 5.3),
+  ('observatorium', 'Observatorium', 'Distrik Ilmu', 16, 3.4, 11.7),
+  ('laboratorium', 'Laboratorium', 'Distrik Ilmu', 17, 8.8, 12),
+  ('planetarium', 'Planetarium', 'Distrik Ilmu', 18, 19.6, 11.8),
+  ('galeri-seni', 'Galeri Seni', 'Distrik Ilmu', 19, 3.4, 18.3),
+  ('gedung-teater', 'Gedung Teater', 'Distrik Ilmu', 20, 8.8, 18.1),
+  ('studio-musik', 'Studio Musik', 'Distrik Ilmu', 21, 14.2, 18.3),
+  ('pusat-komputer', 'Pusat Komputer', 'Distrik Ilmu', 22, 19.6, 18),
+  ('pasar-ikan', 'Pasar Ikan', 'Pasar Kumis', 23, 28.4, 5.3),
+  ('toko-roti', 'Toko Roti', 'Pasar Kumis', 24, 33.8, 5.5),
+  ('kedai-susu', 'Kedai Susu', 'Pasar Kumis', 25, 39.2, 5.2),
+  ('warung-bakso', 'Warung Bakso', 'Pasar Kumis', 26, 44.6, 5.4),
+  ('toko-benang', 'Toko Benang', 'Pasar Kumis', 27, 28.4, 11.9),
+  ('toko-buku', 'Toko Buku', 'Pasar Kumis', 28, 39.2, 11.7),
+  ('penjahit', 'Penjahit', 'Pasar Kumis', 29, 44.6, 12),
+  ('apotek', 'Apotek', 'Pasar Kumis', 30, 28.4, 18),
+  ('toko-bunga', 'Toko Bunga', 'Pasar Kumis', 31, 33.8, 18.3),
+  ('bengkel-sepeda', 'Bengkel Sepeda', 'Pasar Kumis', 32, 39.2, 18.1),
+  ('kafe-kucing', 'Kafe Kucing', 'Pasar Kumis', 33, 44.6, 18.3),
+  ('taman-bunga', 'Taman Bunga', 'Taman Ekor', 34, 3.4, 38.8),
+  ('danau-teratai', 'Danau Teratai', 'Taman Ekor', 35, 8.8, 38.5),
+  ('kebun-raya', 'Kebun Raya', 'Taman Ekor', 36, 14.2, 38.9),
+  ('rumah-pohon', 'Rumah Pohon', 'Taman Ekor', 37, 19.6, 38.6),
+  ('kincir-angin', 'Kincir Angin', 'Taman Ekor', 38, 3.4, 45),
+  ('bianglala', 'Bianglala', 'Taman Ekor', 39, 8.8, 45.3),
+  ('lapangan-olahraga', 'Lapangan Olahraga', 'Taman Ekor', 40, 19.6, 45.1),
+  ('kolam-renang', 'Kolam Renang', 'Taman Ekor', 41, 3.4, 51.6),
+  ('bumi-perkemahan', 'Bumi Perkemahan', 'Taman Ekor', 42, 8.8, 51.3),
+  ('air-terjun', 'Air Terjun', 'Taman Ekor', 43, 14.2, 51.6),
+  ('bukit-pandang', 'Bukit Pandang', 'Taman Ekor', 44, 19.6, 51.4),
+  ('dermaga-utama', 'Dermaga Utama', 'Pelabuhan Cakar', 45, 44.6, 51.5),
+  ('mercusuar', 'Mercusuar', 'Pelabuhan Cakar', 46, 44.6, 38.7),
+  ('stasiun-kereta', 'Stasiun Kereta', 'Pelabuhan Cakar', 47, 28.4, 38.7),
+  ('terminal-bus', 'Terminal Bus', 'Pelabuhan Cakar', 48, 33.8, 38.8),
+  ('bandara-kecil', 'Bandara Kecil', 'Pelabuhan Cakar', 49, 33.8, 45.2),
+  ('galangan-kapal', 'Galangan Kapal', 'Pelabuhan Cakar', 50, 44.6, 45.1),
+  ('gudang-kargo', 'Gudang Kargo', 'Pelabuhan Cakar', 51, 28.4, 51.4),
+  ('pabrik-mainan', 'Pabrik Mainan', 'Pelabuhan Cakar', 52, 39.2, 38.6),
+  ('pembangkit-surya', 'Pembangkit Surya', 'Pelabuhan Cakar', 53, 28.4, 45),
+  ('pasar-pelelangan', 'Pasar Pelelangan', 'Pelabuhan Cakar', 54, 33.8, 51.5),
+  ('jembatan-gantung', 'Jembatan Gantung', 'Pelabuhan Cakar', 55, 39.2, 51.3);
+
+-- Maksimal 550 coin = 55%. Batas hak voucher kembali ke aturan asli: 100 coin.
+alter table game.config alter column place_count set default 55;
+update game.config set place_count = 55, voucher_min_coins = 100, updated_at = now();

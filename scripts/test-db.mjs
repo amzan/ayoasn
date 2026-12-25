@@ -25,6 +25,9 @@ create table auth.users (
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+create table auth.identities (
+  user_id uuid not null references auth.users(id) on delete cascade, provider text not null
+);
 create function auth.uid() returns uuid language sql stable as $$
   select coalesce(
     nullif(current_setting('request.jwt.claim.sub', true), ''),
@@ -1517,6 +1520,116 @@ await test("admin_save_social_links: hanya admin, wajib https, kosong = null, di
     social_facebook: null,
     social_threads: "https://www.threads.com/@ayoasn.id",
   });
+});
+
+console.log("\nVoucher dari game");
+const GAMER = "a0000000-0000-4000-8000-0000000000d1"; // akun Google
+const MAILER = "a0000000-0000-4000-8000-0000000000d2"; // email dan password saja
+await db.exec(`
+  insert into auth.users (id, email) values ('${GAMER}', 'gamer@example.test'), ('${MAILER}', 'mailer@example.test');
+  insert into auth.identities (user_id, provider) values
+    ('${GAMER}', 'google'), ('${MAILER}', 'email'), ('${U1}', 'google');
+`);
+/** Voucher terbit persis seperti di game: role game_server menulis ke game.vouchers. */
+async function issueGameVoucher(uid, code, percent) {
+  const session = (await db.query(`insert into game.sessions (user_id, status, end_reason, hearts, place_total, config, started_at, last_activity_at, ended_at)
+    select $1, 'ended', 'completed', 7, 55, to_jsonb(c), now(), now(), now() from game.config c returning id`, [uid])).rows[0].id;
+  await as("game_server", null, (tx) => tx.query(`
+    insert into game.vouchers (user_id, session_id, code, discount_percent, max_discount, min_transaction, issued_at, expires_at)
+    values ($1, $2, $3, $4, 26950, 5000, now(), now() + interval '24 hours')`, [uid, session, code, percent]));
+}
+const applyV = (uid, order, code) => rpc(uid, "apply_order_voucher", { p_order_id: order, p_code: code });
+const removeV = (uid, order) => rpc(uid, "remove_order_voucher", { p_order_id: order });
+const orderRow = async (id) => (await db.query(`select * from public.orders where id = $1`, [id])).rows[0];
+const gameUsedAt = async (code) => (await db.query(`select used_at from game.vouchers where code = $1`, [code])).rows[0].used_at;
+const setPrice = (price) => db.query(`update public.packages set price = $1 where id = $2`, [price, FOR_SALE]);
+const V = "MEOWIGAME-AAAA2222";
+let gBundle, gPack;
+await test("voucher game tersalin otomatis, hanya terlihat pemiliknya", async () => {
+  await issueGameVoucher(GAMER, V, 55);
+  const v = (await db.query(`select * from public.vouchers where code = $1`, [V])).rows[0];
+  assert.deepEqual([v.user_id, v.discount_value, v.max_discount, v.min_transaction, v.is_public], [GAMER, 55, 26950, 5000, false]);
+  assert.equal(v.ends_at - v.starts_at, 86_400_000);
+  const seen = async (uid) => (await asUser(uid, (tx) => tx.query(`select 1 from public.vouchers where code = $1`, [V]))).rows.length;
+  assert.deepEqual([await seen(GAMER), await seen(MAILER), await seen(ADMIN)], [1, 0, 1]);
+  await db.query(`update public.vouchers set is_public = true where code = $1`, [V]);
+  assert.equal(await seen(MAILER), 0, "voucher pribadi yang dijadikan publik terlihat orang lain");
+});
+await test("ditolak: akun lain, tanpa Google, kedaluwarsa, di bawah minimal, ada promo, tautan bayar terbuka", async () => {
+  const other = await rpc(MAILER, "create_order", { p_package_id: FOR_SALE });
+  await expectError(applyV(MAILER, other.id, V), /^VOUCHER_INVALID$/);
+  await issueGameVoucher(MAILER, "MEOWIGAME-BBBB2222", 30);
+  await expectError(applyV(MAILER, other.id, "MEOWIGAME-BBBB2222"), /VOUCHER_NEEDS_GOOGLE/);
+
+  gPack = (await rpc(GAMER, "create_order", { p_package_id: FOR_SALE })).id;
+  await db.query(`update public.vouchers set starts_at = now() - interval '25 hours', ends_at = now() - interval '1 second' where code = $1`, [V]);
+  await expectError(applyV(GAMER, gPack, V), /VOUCHER_INVALID/);
+  await db.query(`update public.vouchers set ends_at = now() + interval '1 hour' where code = $1`, [V]);
+
+  await setPrice(4999);
+  const cheap = await rpc(GAMER, "create_order", { p_package_id: FOR_SALE });
+  await expectError(applyV(GAMER, cheap.id, V), /VOUCHER_MIN_TRANSACTION/);
+  await setPrice(25000);
+
+  await db.exec(`update public.app_settings set flash_sale_active = true, flash_sale_discount_percent = 10, flash_sale_ends_at = now() + interval '1 hour'`);
+  const sale = await rpc(GAMER, "create_order", { p_package_id: FOR_SALE });
+  await db.exec(`update public.app_settings set flash_sale_active = false, flash_sale_discount_percent = 0, flash_sale_ends_at = null`);
+  assert.equal(sale.amount, 22500);
+  await expectError(applyV(GAMER, sale.id, V), /VOUCHER_NOT_COMBINABLE/);
+
+  await db.query(`update public.orders set mayar_id = 'uji-1' where id = $1`, [gPack]);
+  await expectError(applyV(GAMER, gPack, V), /PAYMENT_LINK_OPEN/);
+  await expectError(removeV(GAMER, gPack), /PAYMENT_LINK_OPEN/);
+  await db.query(`update public.orders set mayar_id = null where id = $1`, [gPack]);
+  assert.equal((await orderRow(gPack)).amount, 25000);
+});
+await test("potongan tepat, dibatasi Rp26.950, dan hanya menempel di satu order", async () => {
+  gBundle = (await rpc(GAMER, "create_order", { p_bundle_id: BUNDLE })).id;
+  assert.equal((await applyV(GAMER, gBundle, V)).amount, 49000 - 26950); // tepat 55%
+  assert.equal((await applyV(GAMER, gBundle, V)).amount, 49000 - 26950, "dipasang dua kali memotong dua kali");
+  await expectError(applyV(GAMER, gPack, V), /VOUCHER_IN_USE/);
+  await removeV(GAMER, gBundle);
+  assert.equal((await orderRow(gBundle)).amount, 49000);
+  assert.equal((await applyV(GAMER, gPack, V)).amount, 11250);
+  await removeV(GAMER, gPack);
+
+  await setPrice(100000);
+  const big = await rpc(GAMER, "create_order", { p_package_id: FOR_SALE });
+  await setPrice(25000);
+  assert.equal((await applyV(GAMER, big.id, V)).amount, 100000 - 26950);
+  // Ditolak admin: voucher bebas lagi, kecuali tautan bayarnya masih ada.
+  await rpc(ADMIN, "admin_reject_order", { p_order_id: big.id });
+  await db.query(`update public.orders set mayar_id = 'uji-2' where id = $1`, [big.id]);
+  await expectError(applyV(GAMER, gBundle, V), /VOUCHER_IN_USE/);
+  await db.query(`update public.orders set mayar_id = null where id = $1`, [big.id]);
+  await applyV(GAMER, gBundle, V);
+});
+await test("lunas (webhook atau disetujui admin) menandai voucher terpakai di dua tempat", async () => {
+  assert.equal(await gameUsedAt(V), null);
+  await fulfill(gBundle, 49000 - 26950);
+  assert.ok(await gameUsedAt(V));
+  assert.equal((await db.query(`select is_active from public.vouchers where code = $1`, [V])).rows[0].is_active, false);
+  await expectError(applyV(GAMER, gPack, V), /VOUCHER_INVALID/);
+  await db.query(`update public.vouchers set is_active = true where code = $1`, [V]);
+  await expectError(applyV(GAMER, gPack, V), /VOUCHER_IN_USE/); // diaktifkan lagi pun tetap sekali pakai
+
+  // Pengguna email masuk dengan Google, lalu ordernya dilunasi lewat persetujuan admin.
+  await db.query(`insert into auth.identities (user_id, provider) values ($1, 'google')`, [MAILER]);
+  const o = (await rpc(MAILER, "create_order", { p_package_id: FOR_SALE })).id;
+  assert.equal((await applyV(MAILER, o, "MEOWIGAME-BBBB2222")).amount, 17500);
+  await rpc(ADMIN, "admin_approve_order", { p_order_id: o });
+  assert.ok(await gameUsedAt("MEOWIGAME-BBBB2222"));
+});
+await test("voucher biasa tetap seperti semula: dipakai banyak orang, tanpa Google, tetap aktif", async () => {
+  await db.query(`insert into public.vouchers (code, discount_type, discount_value, ends_at) values ('BIASA10', 'percent', 10, now() + interval '1 day')`);
+  const users = ["a0000000-0000-4000-8000-0000000000d3", "a0000000-0000-4000-8000-0000000000d4"];
+  for (const u of users) {
+    await db.query(`insert into auth.users (id, email) values ($1, $2)`, [u, `${u.slice(-2)}@example.test`]);
+    const o = (await rpc(u, "create_order", { p_package_id: FOR_SALE })).id;
+    assert.equal((await applyV(u, o, "biasa10")).amount, 22500);
+    await fulfill(o, 22500);
+  }
+  assert.equal((await db.query(`select is_active from public.vouchers where code = 'BIASA10'`)).rows[0].is_active, true);
 });
 
 console.log("\nKeamanan");

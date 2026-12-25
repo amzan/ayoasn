@@ -4,6 +4,7 @@ import { cache, Suspense } from "react";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { MobileMenu } from "@/components/MobileMenu";
+import { GAME_URL } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
 const NAV_LINKS = [
@@ -11,6 +12,7 @@ const NAV_LINKS = [
   { href: "/formasi", label: "Formasi" },
   { href: "/artikel", label: "Artikel" },
   { href: "/formasi#jadwal", label: "Jadwal" },
+  { href: GAME_URL, label: "Game" },
 ];
 
 export function SiteHeader() {

@@ -49,9 +49,10 @@ export async function closeMayarPayment(orderId: string, mayarId: string): Promi
     let payment = await getMayarPayment(mayarId);
     if (payment !== "missing" && payment.status !== "paid" && !isClosed(payment)) {
       await fetch(`${API}/payments/${mayarId}/close`, {
-        method: "POST", headers: mayarHeaders(), signal: AbortSignal.timeout(10000),
-      });
-      // Mayar bisa membalas 200 dengan pesan "failed", dan peserta bisa membayar tepat saat ini: baca ulang statusnya.
+        method: "POST", headers: mayarHeaders(), signal: AbortSignal.timeout(20000),
+      }).catch(() => {});
+      // Jawabannya tidak menentukan: Mayar pernah menutup tautan tanpa menjawab lebih dari 10 detik, bisa membalas 200
+      // dengan pesan "failed", dan peserta bisa membayar tepat saat ini. Baca ulang statusnya.
       payment = await getMayarPayment(mayarId);
     }
     if (payment !== "missing" && !isClosed(payment)) return false;

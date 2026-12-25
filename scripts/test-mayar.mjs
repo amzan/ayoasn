@@ -18,6 +18,7 @@ let status = ""; // status di Mayar; "" = tidak dikenal
 let onClose = () => {};
 let log = [];
 let expiredAt = "";
+let closeTimesOut = false;
 let saved = [{ id: "o1" }]; // baris yang cocok saat order diperbarui
 globalThis.fetch = (async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
@@ -28,6 +29,7 @@ globalThis.fetch = (async (input, init) => {
   if (url.endsWith("/close")) {
     log.push("tutup");
     onClose();
+    if (closeTimesOut) throw new DOMException("lambat", "TimeoutError");
     return Response.json({ statusCode: 200, messages: "failed" });
   }
   if (url.endsWith("/create")) {
@@ -54,6 +56,11 @@ console.log("  ✓ tautan yang sudah tertutup atau tidak dikenal langsung dilepa
 assert.deepEqual(await close("unpaid"), { ok: false, closed: true, released: false });
 assert.deepEqual(await close("error"), { ok: false, closed: false, released: false });
 console.log("  ✓ Mayar gagal menutup atau tidak bisa dihubungi: order tidak diubah");
+closeTimesOut = true;
+assert.deepEqual(await close("unpaid", "closed"), { ok: true, closed: true, released: true });
+assert.deepEqual(await close("unpaid"), { ok: false, closed: true, released: false });
+closeTimesOut = false;
+console.log("  ✓ Mayar lambat menjawab: status yang menentukan");
 assert.deepEqual(await close("paid"), { ok: false, closed: false, released: false });
 assert.deepEqual(await close("unpaid", "paid"), { ok: false, closed: true, released: false });
 console.log("  ✓ sudah dibayar, juga tepat saat ditutup: order tidak diubah");

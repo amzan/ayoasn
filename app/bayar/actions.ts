@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { rpcErrorCode } from "@/lib/errors";
-import { getMayarCheckoutUrl, isMayarConfigured, isOrderExpired } from "@/lib/mayar";
+import { closeMayarPayment, getMayarCheckoutUrl, isMayarConfigured, isOrderExpired } from "@/lib/mayar";
 import { BUNDLE_ID, HEMAT_BUNDLE_ID } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,12 +38,28 @@ export async function buyHematBundle() {
   await order({ p_bundle_id: HEMAT_BUNDLE_ID });
 }
 
+/** Nominal order akan berubah: tutup dulu tautan bayar yang sudah dibuat. */
+async function closePaymentLink(supabase: Awaited<ReturnType<typeof createClient>>, orderId: string, userId: string) {
+  const { data } = await supabase
+    .from("orders")
+    .select("mayar_id")
+    .eq("id", orderId)
+    .eq("user_id", userId) // RLS juga mengizinkan admin membaca order orang lain
+    .eq("status", "pending")
+    .maybeSingle();
+  if (data?.mayar_id && !(await closeMayarPayment(orderId, data.mayar_id))) {
+    redirect(`/bayar/${orderId}?error=PAYMENT_LINK_OPEN`);
+  }
+}
+
 /** Terapkan kode voucher ke order pending milik peserta. */
 export async function applyVoucher(orderId: string, formData: FormData) {
-  if (!(await getSessionUser())) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
+  const user = await getSessionUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
   const code = String(formData.get("code") ?? "").trim().toUpperCase();
   if (!code) redirect(`/bayar/${orderId}?error=VOUCHER_INVALID`);
   const supabase = await createClient();
+  await closePaymentLink(supabase, orderId, user.id);
   const { error } = await supabase.rpc("apply_order_voucher", { p_order_id: orderId, p_code: code });
   if (error) redirect(`/bayar/${orderId}?error=${rpcErrorCode(error) ?? "VOUCHER_INVALID"}`);
   redirect(`/bayar/${orderId}?voucher=ok`);
@@ -51,8 +67,10 @@ export async function applyVoucher(orderId: string, formData: FormData) {
 
 /** Hapus kode voucher dari order pending milik peserta. */
 export async function removeVoucher(orderId: string) {
-  if (!(await getSessionUser())) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
+  const user = await getSessionUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
   const supabase = await createClient();
+  await closePaymentLink(supabase, orderId, user.id);
   const { error } = await supabase.rpc("remove_order_voucher", { p_order_id: orderId });
   if (error) redirect(`/bayar/${orderId}?error=${rpcErrorCode(error) ?? "UNKNOWN"}`);
   redirect(`/bayar/${orderId}`);

@@ -9,6 +9,7 @@ const MESSAGES: Record<string, string> = {
   ORDER_NOT_FOUND: "Pesanan tidak ditemukan.",
   ORDER_NOT_PENDING: "Pesanan ini sudah diproses.",
   ORDER_EXPIRED: "Pesanan ini sudah kedaluwarsa. Buat pesanan baru dari dashboard.",
+  PAYMENT_LINK_OPEN: "Tautan bayar sebelumnya belum bisa ditutup, jadi voucher belum diubah. Coba lagi sebentar. Bila kamu sudah membayar, muat ulang halaman ini.",
   VOUCHER_INVALID: "Kode voucher tidak ditemukan, sudah kedaluwarsa, atau belum berlaku.",
   INVALID_VOUCHER_DATA: "Data voucher tidak valid.",
   VOUCHER_CODE_TAKEN: "Kode voucher sudah digunakan.",

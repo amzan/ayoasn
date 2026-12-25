@@ -37,6 +37,33 @@ async function getMayarPayment(mayarId: string): Promise<MayarPayment | "missing
   return body.data;
 }
 
+const isClosed = (p: MayarPayment) => ["closed", "expired"].includes(p.status ?? "");
+
+/**
+ * Tutup tautan bayar order sebelum nominalnya berubah (voucher dipasang/dihapus). Tanpa ini tautan lama tetap bisa
+ * dibayar, padahal order sudah melupakannya dan paket tidak terbuka. False = belum tertutup atau sudah dibayar:
+ * nominal order tidak boleh diubah.
+ */
+export async function closeMayarPayment(orderId: string, mayarId: string): Promise<boolean> {
+  try {
+    let payment = await getMayarPayment(mayarId);
+    if (payment !== "missing" && payment.status !== "paid" && !isClosed(payment)) {
+      await fetch(`${API}/payments/${mayarId}/close`, {
+        method: "POST", headers: mayarHeaders(), signal: AbortSignal.timeout(10000),
+      });
+      // Mayar bisa membalas 200 dengan pesan "failed", dan peserta bisa membayar tepat saat ini: baca ulang statusnya.
+      payment = await getMayarPayment(mayarId);
+    }
+    if (payment !== "missing" && !isClosed(payment)) return false;
+    const { error } = await adminDb().from("orders").update({ mayar_id: null }).eq("id", orderId).eq("mayar_id", mayarId);
+    if (error) console.error("Gagal melepas tautan Mayar:", orderId, error.message);
+    return !error;
+  } catch (err) {
+    console.error("Gagal menutup tautan Mayar:", orderId, err);
+    return false;
+  }
+}
+
 /**
  * URL checkout Mayar untuk order: pakai ulang payment request yang masih terbuka, atau buat baru.
  * Null bila gagal. Pemanggil wajib memastikan order milik peserta dan masih pending.
@@ -66,7 +93,7 @@ export async function getMayarCheckoutUrl(order: {
     if (order.mayarId) {
       // Jangan membuat tagihan kedua selama yang pertama masih bisa (atau sudah) dibayar.
       const existing = await getMayarPayment(order.mayarId);
-      if (existing !== "missing" && !["closed", "expired"].includes(existing.status ?? "")) {
+      if (existing !== "missing" && !isClosed(existing)) {
         // Sudah lunas: halaman bayar akan melunasi order saat dibuka.
         return existing.status === "paid" ? returnUrl : (existing.linkUrl ?? null);
       }
@@ -85,8 +112,9 @@ export async function getMayarCheckoutUrl(order: {
       console.error("Mayar menolak payment request:", res.status, text);
       return null;
     }
-    // Hanya simpan bila belum didahului klik lain; tautan yang id-nya tidak tersimpan tidak boleh dibayar.
-    const update = adminDb().from("orders").update({ mayar_id: data.id }).eq("id", order.id);
+    // Hanya simpan bila belum didahului klik lain dan nominalnya belum diubah voucher; tautan yang id-nya tidak
+    // tersimpan tidak boleh dibayar.
+    const update = adminDb().from("orders").update({ mayar_id: data.id }).eq("id", order.id).eq("amount", order.amount);
     const { data: saved, error } = await (
       order.mayarId ? update.eq("mayar_id", order.mayarId) : update.is("mayar_id", null)
     ).select("id");

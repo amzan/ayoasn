@@ -1,0 +1,63 @@
+// Uji penutupan tautan bayar Mayar, dengan Mayar dan database tiruan. Jalankan: npm run test:mayar
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = "http://db.test";
+process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_SECRET_KEY = process.env.MAYAR_API_KEY = "uji";
+process.env.MAYAR_API_URL = "http://mayar.test";
+registerHooks({
+  resolve(name, ctx, next) {
+    if (name === "@/lib/push") return { url: "data:text/javascript,export const pushPaidOrder=()=>{}", shortCircuit: true };
+    if (name === "next/server") return next("next/server.js", ctx);
+    return next(name.startsWith("@/") ? new URL(`../${name.slice(2)}.ts`, import.meta.url).href : name, ctx);
+  },
+});
+const { closeMayarPayment, getMayarCheckoutUrl } = await import("../lib/mayar.ts");
+
+let status = ""; // status di Mayar; "" = tidak dikenal
+let onClose = () => {};
+let log = [];
+let saved = [{ id: "o1" }]; // baris yang cocok saat order diperbarui
+globalThis.fetch = (async (input, init) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith("http://db.test")) {
+    log.push(`order ${init?.body} ${decodeURIComponent(new URL(url).search)}`);
+    return Response.json(saved);
+  }
+  if (url.endsWith("/close")) {
+    log.push("tutup");
+    onClose();
+    return Response.json({ statusCode: 200, messages: "failed" });
+  }
+  if (url.endsWith("/create")) return Response.json({ statusCode: 200, data: { id: "m2", link: "http://bayar" } });
+  if (status === "error") return new Response("rusak", { status: 500 });
+  return status ? Response.json({ statusCode: 200, data: { status } }) : Response.json({ statusCode: 404 }, { status: 404 });
+});
+console.error = () => {};
+
+async function close(from, to = from) {
+  status = from;
+  onClose = () => void (status = to);
+  log = [];
+  return { ok: await closeMayarPayment("o1", "m1"), closed: log.includes("tutup"), released: log.some((l) => l.startsWith("order")) };
+}
+assert.deepEqual(await close("unpaid", "closed"), { ok: true, closed: true, released: true });
+assert.match(log.at(-1), /"mayar_id":null.*id=eq\.o1.*mayar_id=eq\.m1/);
+console.log("  ✓ tautan terbuka ditutup, lalu dilepas dari order");
+assert.deepEqual(await close("closed"), { ok: true, closed: false, released: true });
+assert.deepEqual(await close(""), { ok: true, closed: false, released: true });
+console.log("  ✓ tautan yang sudah tertutup atau tidak dikenal langsung dilepas");
+assert.deepEqual(await close("unpaid"), { ok: false, closed: true, released: false });
+assert.deepEqual(await close("error"), { ok: false, closed: false, released: false });
+console.log("  ✓ Mayar gagal menutup atau tidak bisa dihubungi: order tidak diubah");
+assert.deepEqual(await close("paid"), { ok: false, closed: false, released: false });
+assert.deepEqual(await close("unpaid", "paid"), { ok: false, closed: true, released: false });
+console.log("  ✓ sudah dibayar, juga tepat saat ditutup: order tidak diubah");
+
+const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: null, createdAt: new Date().toISOString() };
+log = [];
+assert.equal(await getMayarCheckoutUrl(order), "http://bayar");
+assert.match(log[0], /amount=eq\.49000/);
+saved = []; // voucher dipasang di tab lain saat tautan sedang dibuat
+assert.equal(await getMayarCheckoutUrl(order), null);
+console.log("  ✓ tautan dengan nominal lama tidak dipakai");

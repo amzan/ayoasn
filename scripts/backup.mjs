@@ -38,7 +38,25 @@ function decrypt(file) {
   return gunzipSync(Buffer.concat([decipher.update(file.subarray(44)), decipher.final()]));
 }
 
+// Jeda (detik) sebelum tiap percobaan ulang saat server Supabase terganggu sesaat (mis. 502/503).
+const RETRY_WAITS = [5, 15, 30, 60, 120];
+
+/** Aman diulang karena hanya membaca. Kesalahan 4xx (SQL salah, belum login) tidak akan sembuh sendiri, jadi langsung gagal. */
 function query(sql) {
+  for (let i = 0; ; i++) {
+    try {
+      return queryOnce(sql);
+    } catch (err) {
+      const text = String(err.stderr || err.message);
+      if (i === RETRY_WAITS.length || /unexpected status 4(?!29|08)\d\d/.test(text)) throw err;
+      const status = text.match(/unexpected status \d+/)?.[0] ?? "koneksi atau CLI gagal";
+      console.log(`  Supabase terganggu (${status}), coba lagi dalam ${RETRY_WAITS[i]} detik`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_WAITS[i] * 1000);
+    }
+  }
+}
+
+function queryOnce(sql) {
   const out = execFileSync(
     process.execPath,
     [join(root, "node_modules/supabase/dist/supabase.js"), "db", "query", "--remote", "--read-only", "-o", "json", sql],

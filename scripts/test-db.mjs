@@ -1555,6 +1555,22 @@ await test("voucher game tersalin otomatis, hanya terlihat pemiliknya", async ()
   await db.query(`update public.vouchers set is_public = true where code = $1`, [V]);
   assert.equal(await seen(MAILER), 0, "voucher pribadi yang dijadikan publik terlihat orang lain");
 });
+await test("voucher game terbit: pemilik mendapat satu notifikasi, migrasi aman dijalankan ulang", async () => {
+  const mine = async (uid) => (await asUser(uid, (tx) => tx.query(`select * from public.my_notifications()`))).rows.filter((n) => n.body.includes(V));
+  const [n, ...rest] = await mine(GAMER);
+  assert.equal(rest.length, 0);
+  assert.match(n.title, /diskon 55% dari Meowi Quest/);
+  assert.match(n.body, /sampai \d{2}\/\d{2}\/\d{4} \d{2}\.\d{2} WIB/);
+  assert.equal(n.href, "/dashboard");
+  assert.equal((await mine(MAILER)).length, 0);
+
+  const sql = readFileSync(join(migrationsDir, "20261226000056_game_voucher_notification.sql"), "utf8");
+  await db.exec(sql);
+  assert.equal((await mine(GAMER)).length, 1);
+  await db.query(`delete from public.notifications where body like '%' || $1 || '%'`, [V]);
+  await db.exec(sql); // voucher yang terbit sebelum migrasi ini dipasang
+  assert.equal((await mine(GAMER)).length, 1);
+});
 await test("ditolak: akun lain, tanpa Google, kedaluwarsa, di bawah minimal, ada promo, tautan bayar terbuka", async () => {
   const other = await rpc(MAILER, "create_order", { p_package_id: FOR_SALE });
   await expectError(applyV(MAILER, other.id, V), /^VOUCHER_INVALID$/);

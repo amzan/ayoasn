@@ -76,8 +76,8 @@ export async function removeVoucher(orderId: string) {
   redirect(`/bayar/${orderId}`);
 }
 
-/** Buka checkout Mayar untuk order pending milik peserta. */
-export async function payWithMayar(orderId: string) {
+/** Buka checkout Mayar untuk order pending milik peserta. Selain QRIS dikenai biaya layanan. */
+export async function payWithMayar(orderId: string, qris: boolean) {
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/bayar/${orderId}`)}`);
   const supabase = await createClient();
@@ -112,6 +112,7 @@ export async function payWithMayar(orderId: string) {
         title: o.bundle?.title ?? o.package?.title ?? "Paket tryout",
         email: user.email,
         mayarId: o.mayar_id,
+        qris: qris === true,
         createdAt: o.created_at,
         voucherEndsAt,
       })

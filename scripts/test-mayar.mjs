@@ -12,12 +12,14 @@ registerHooks({
     return next(name.startsWith("@/") ? new URL(`../${name.slice(2)}.ts`, import.meta.url).href : name, ctx);
   },
 });
-const { closeMayarPayment, getMayarCheckoutUrl } = await import("../lib/mayar.ts");
+const { closeMayarPayment, getMayarCheckoutUrl, syncPendingOrders } = await import("../lib/mayar.ts");
 
 let status = ""; // status di Mayar; "" = tidak dikenal
 let onClose = () => {};
 let log = [];
 let expiredAt = "";
+let billed = 0; // nominal tagihan yang dibuat
+let paidAmount; // nominal yang dibayar menurut Mayar
 let closeTimesOut = false;
 let saved = [{ id: "o1" }]; // baris yang cocok saat order diperbarui
 globalThis.fetch = (async (input, init) => {
@@ -33,11 +35,11 @@ globalThis.fetch = (async (input, init) => {
     return Response.json({ statusCode: 200, messages: "failed" });
   }
   if (url.endsWith("/create")) {
-    expiredAt = JSON.parse(init.body).expiredAt;
+    ({ expiredAt, amount: billed } = JSON.parse(init.body));
     return Response.json({ statusCode: 200, data: { id: "m2", link: "http://bayar" } });
   }
   if (status === "error") return new Response("rusak", { status: 500 });
-  return status ? Response.json({ statusCode: 200, data: { status } }) : Response.json({ statusCode: 404 }, { status: 404 });
+  return status ? Response.json({ statusCode: 200, data: { status, amount: paidAmount, linkUrl: "http://lama" } }) : Response.json({ statusCode: 404 }, { status: 404 });
 });
 console.error = () => {};
 
@@ -65,10 +67,14 @@ assert.deepEqual(await close("paid"), { ok: false, closed: false, released: fals
 assert.deepEqual(await close("unpaid", "paid"), { ok: false, closed: true, released: false });
 console.log("  ✓ sudah dibayar, juga tepat saat ditutup: order tidak diubah");
 
-const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: null, createdAt: new Date().toISOString() };
+const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: null, qris: false, createdAt: new Date().toISOString() };
 log = [];
 assert.equal(await getMayarCheckoutUrl(order), "http://bayar");
 assert.match(log[0], /amount=eq\.49000/);
+assert.equal(billed, 49500);
+await getMayarCheckoutUrl({ ...order, qris: true });
+assert.equal(billed, 49000);
+console.log("  ✓ QRIS tanpa biaya layanan, metode lain ditambah Rp500");
 assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
 const voucherEndsAt = new Date(Date.now() + 3_600_000).toISOString();
 await getMayarCheckoutUrl({ ...order, voucherEndsAt });
@@ -76,6 +82,34 @@ assert.equal(expiredAt, voucherEndsAt);
 await getMayarCheckoutUrl({ ...order, voucherEndsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() });
 assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
 console.log("  ✓ tautan berakhir bersama voucher game, paling lama 7 hari");
+const open = { ...order, mayarId: "m1" };
+const reopen = async (qris, to) => {
+  status = "unpaid";
+  paidAmount = 49000;
+  onClose = () => void (status = to);
+  log = [];
+  billed = 0;
+  return { url: await getMayarCheckoutUrl({ ...open, qris }), closed: log.includes("tutup"), billed };
+};
+assert.deepEqual(await reopen(true, "closed"), { url: "http://lama", closed: false, billed: 0 });
+assert.deepEqual(await reopen(false, "closed"), { url: "http://bayar", closed: true, billed: 49500 });
+assert.match(log.at(-1), /"mayar_id":"m2".*mayar_id=is\.null/);
+assert.deepEqual(await reopen(false, "unpaid"), { url: null, closed: true, billed: 0 });
+assert.deepEqual(await reopen(false, "paid"), { url: null, closed: true, billed: 0 });
+console.log("  ✓ metode sama memakai tautan lama; ganti metode menutupnya dulu, tidak pernah ada dua tagihan terbuka");
 saved = []; // voucher dipasang di tab lain saat tautan sedang dibuat
 assert.equal(await getMayarCheckoutUrl(order), null);
 console.log("  ✓ tautan dengan nominal lama tidak dipakai");
+
+status = "paid";
+saved = [{ id: "o1", amount: 49000, mayar_id: "m1" }];
+const fulfilled = async (amount) => {
+  paidAmount = amount;
+  log = [];
+  await syncPendingOrders({ orderId: "o1" });
+  return log.filter((l) => l.includes("p_amount")).map((l) => JSON.parse(l.slice(6, l.indexOf("}") + 1)).p_amount);
+};
+assert.deepEqual(await fulfilled(49500), [49000]);
+assert.deepEqual(await fulfilled(49000), [49000]);
+for (const wrong of [48999, 49499, 49501, 500, undefined]) assert.deepEqual(await fulfilled(wrong), []);
+console.log("  ✓ lunas dengan atau tanpa biaya layanan; nominal lain ditolak");

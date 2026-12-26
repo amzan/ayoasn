@@ -9,7 +9,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
-import { rupiah } from "@/lib/payments";
+import { CONVENIENCE_FEE, rupiah } from "@/lib/payments";
 import { type PublicPackage, totalQuestions } from "@/lib/public-packages";
 import { createClient } from "@/lib/supabase/server";
 import { applyVoucher, payWithMayar, removeVoucher } from "../actions";
@@ -274,8 +274,8 @@ async function Payment({
 
       {!voucherExpired && (
         <ol className="mt-5 list-decimal space-y-1 pl-5 text-sm text-slate-600">
-          <li>Tekan <strong>Bayar sekarang</strong> untuk membuka halaman pembayaran Mayar.</li>
-          <li>Pilih metode pembayaran yang kamu inginkan, lalu selesaikan pembayarannya.</li>
+          <li>Pilih <strong>QRIS</strong> (tanpa biaya tambahan) atau <strong>metode lain</strong> di bawah.</li>
+          <li>Di halaman Mayar, pilih metode yang sama, lalu selesaikan pembayarannya.</li>
           <li>Kembali ke halaman ini. Akses paket terbuka otomatis setelah pembayaran diterima.</li>
         </ol>
       )}
@@ -291,14 +291,27 @@ async function Payment({
           {messageForCode("VOUCHER_EXPIRED")}
         </p>
       ) : (
-        <form action={payWithMayar.bind(null, order.id)} className="mt-6">
-          <SubmitButton
-            pendingText="Membuka pembayaran…"
-            className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
-          >
-            Bayar sekarang
-          </SubmitButton>
-        </form>
+        <div className="mt-6 space-y-3">
+          <form action={payWithMayar.bind(null, order.id, true)}>
+            <SubmitButton
+              pendingText="Membuka pembayaran…"
+              className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300 disabled:opacity-60"
+            >
+              Bayar dengan QRIS · {rupiah(order.amount)}
+            </SubmitButton>
+          </form>
+          <form action={payWithMayar.bind(null, order.id, false)}>
+            <SubmitButton
+              pendingText="Membuka pembayaran…"
+              className="w-full rounded-lg border border-brand-300 bg-white py-2.5 font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+            >
+              Metode lain · {rupiah(order.amount + CONVENIENCE_FEE)}
+            </SubmitButton>
+            <p className="mt-1 text-center text-xs text-slate-500">
+              Sudah termasuk biaya layanan (convenience fee) {rupiah(CONVENIENCE_FEE)}.
+            </p>
+          </form>
+        </div>
       )}
       {/* Muat ulang penuh agar status dicek lagi ke Mayar. */}
       <a href={`/bayar/${order.id}`} className="mt-3 block text-center text-sm font-medium text-brand-600 hover:underline">

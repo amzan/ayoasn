@@ -7,6 +7,9 @@ export const BUNDLE_ID = "30000000-0000-4000-8000-000000000001";
 export const HEMAT_BUNDLE_ID = "30000000-0000-4000-8000-000000000002";
 export const BUNDLE_FALLBACK_PRICE = 49000;
 
+/** Biaya layanan untuk metode selain QRIS, di luar orders.amount: tidak ikut diskon, voucher, maupun komisi affiliate. */
+export const CONVENIENCE_FEE = 500;
+
 export const rupiah = (n: number) => `Rp${n.toLocaleString("id-ID")}`;
 
 type Client = Awaited<ReturnType<typeof createClient>>;

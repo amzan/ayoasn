@@ -1,6 +1,7 @@
 // Pembayaran lewat Mayar (headless API v2). Hanya untuk kode server: memakai kunci rahasia.
 import { after } from "next/server";
 import { SITE_URL } from "@/lib/env";
+import { CONVENIENCE_FEE } from "@/lib/payments";
 import { pushPaidOrder } from "@/lib/push";
 import { adminDb } from "@/lib/supabase/admin";
 
@@ -75,6 +76,8 @@ export async function getMayarCheckoutUrl(order: {
   title: string;
   email: string | null;
   mayarId: string | null;
+  /** Peserta memilih QRIS: tanpa biaya layanan. Halaman Mayar sendiri tidak bisa dikunci ke satu metode. */
+  qris: boolean;
   createdAt: string;
   /** Voucher dari game: tautan bayar ikut berakhir bersama vouchernya. */
   voucherEndsAt?: string;
@@ -83,10 +86,12 @@ export async function getMayarCheckoutUrl(order: {
     new Date(order.createdAt).getTime() + PAYABLE_MS,
     order.voucherEndsAt ? new Date(order.voucherEndsAt).getTime() : Infinity,
   );
+  const amount = order.amount + (order.qris ? 0 : CONVENIENCE_FEE);
+  let mayarId = order.mayarId;
   const returnUrl = `${SITE_URL}/bayar/${order.id}`;
   const body: Record<string, unknown> = {
     name: `AyoASN: ${order.title}`,
-    amount: order.amount,
+    amount,
     email: order.email ?? undefined,
     description: `Order ${order.id}`,
     redirectUrl: returnUrl,
@@ -97,12 +102,16 @@ export async function getMayarCheckoutUrl(order: {
       method: "POST", headers: mayarHeaders(), body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     });
   try {
-    if (order.mayarId) {
+    if (mayarId) {
       // Jangan membuat tagihan kedua selama yang pertama masih bisa (atau sudah) dibayar.
-      const existing = await getMayarPayment(order.mayarId);
+      const existing = await getMayarPayment(mayarId);
       if (existing !== "missing" && !isClosed(existing)) {
         // Sudah lunas: halaman bayar akan melunasi order saat dibuka.
-        return existing.status === "paid" ? returnUrl : (existing.linkUrl ?? null);
+        if (existing.status === "paid") return returnUrl;
+        if (existing.amount === amount) return existing.linkUrl ?? null;
+        // Peserta berganti metode, jadi nominalnya berbeda: tutup dulu yang lama.
+        if (!(await closeMayarPayment(order.id, mayarId))) return null;
+        mayarId = null;
       }
     }
     let res = await post();
@@ -123,7 +132,7 @@ export async function getMayarCheckoutUrl(order: {
     // tersimpan tidak boleh dibayar.
     const update = adminDb().from("orders").update({ mayar_id: data.id }).eq("id", order.id).eq("amount", order.amount);
     const { data: saved, error } = await (
-      order.mayarId ? update.eq("mayar_id", order.mayarId) : update.is("mayar_id", null)
+      mayarId ? update.eq("mayar_id", mayarId) : update.is("mayar_id", null)
     ).select("id");
     if (error || !saved?.length) {
       console.error("Gagal menyimpan id Mayar:", order.id, error?.message ?? "didahului permintaan lain");
@@ -169,7 +178,8 @@ export async function syncPendingOrders(filter: { userId?: string; orderId?: str
       try {
         const p = await getMayarPayment(o.mayar_id);
         if (p === "missing" || p.status !== "paid") return;
-        if (p.amount !== o.amount) {
+        // QRIS ditagih tepat sebesar order, metode lain ditambah biaya layanan.
+        if (p.amount !== o.amount + CONVENIENCE_FEE && p.amount !== o.amount) {
           return console.error("Nominal Mayar tidak cocok, periksa manual:", o.id, p.amount, o.amount);
         }
         const { error } = await db.rpc("fulfill_order", { p_order_id: o.id, p_amount: o.amount });

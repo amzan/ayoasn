@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Badge, buttonClass, Card, EmptyState, formatDate, Notice, PageHeader } from "@/components/admin/ui";
+import { LiveRefresh } from "@/components/LiveRefresh";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,6 +30,7 @@ const END_LABEL = {
 export default async function GamePage() {
   await requireAdmin();
   const { data, error } = await (await createClient()).rpc("admin_game_players");
+  if (error) console.error("Gagal memuat pemain Meowi Quest:", error.code, error.message);
   const { today_players = 0, today_sessions = 0, sessions = [] } = (data ?? {}) as {
     today_players?: number;
     today_sessions?: number;
@@ -41,7 +43,7 @@ export default async function GamePage() {
     <>
       <PageHeader
         title="Meowi Quest"
-        description="Sedang bermain = memulai permainan, membuka tempat, atau menjawab soal dalam 5 menit terakhir."
+        description="Sedang bermain = permainannya berjalan dan game terbuka dalam 5 menit terakhir. Data diperbarui otomatis tiap 30 detik."
         actions={
           <form>
             <button type="submit" className={buttonClass.secondary}>
@@ -51,8 +53,13 @@ export default async function GamePage() {
         }
       />
 
+      <LiveRefresh intervalMs={30_000} />
       {error ? (
-        <Notice tone="error">Gagal memuat data game.</Notice>
+        <Notice tone="error">
+          {error.code === "PGRST202"
+            ? "Fungsi pemantauan belum dipasang di database. Jalankan 20261226000055_admin_game_players.sql di SQL Editor Supabase."
+            : "Gagal memuat data game. Halaman ini mencoba lagi otomatis."}
+        </Notice>
       ) : (
         <>
           <dl className="mb-6 grid gap-3 sm:grid-cols-3">

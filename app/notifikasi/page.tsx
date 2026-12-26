@@ -71,7 +71,7 @@ async function Notifications() {
         return (
           <li key={n.id}>
             {n.href?.startsWith("/api/") ? (
-              <a href={n.href} download className={`${cls} hover:bg-slate-50`}>
+              <a href={n.href} target="_blank" rel="noopener" className={`${cls} hover:bg-slate-50`}>
                 {content}
               </a>
             ) : n.href ? (

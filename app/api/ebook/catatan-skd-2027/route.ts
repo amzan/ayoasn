@@ -1,11 +1,9 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { EBOOK_FILENAME, hasEbookAccess } from "@/lib/ebook";
+import { hasEbookAccess } from "@/lib/ebook";
 import { SITE_URL } from "@/lib/env";
 
-const PDF_PATH = path.join(process.cwd(), "lib", "assets", "catatan-belajar-skd-2027.pdf");
+const EBOOK_FOLDER_URL = "https://drive.google.com/drive/folders/1CD-Z2lyPaf128gnQY1p9OQMcwtwMORSQ?usp=drive_link";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -18,13 +16,5 @@ export async function GET() {
     return NextResponse.redirect(new URL("/dashboard?error=EBOOK_LOCKED", SITE_URL));
   }
 
-  const pdf = await readFile(PDF_PATH);
-  return new Response(pdf, {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${EBOOK_FILENAME}"`,
-      "Content-Length": String(pdf.byteLength),
-      "Cache-Control": "private, no-store",
-    },
-  });
+  return NextResponse.redirect(EBOOK_FOLDER_URL);
 }

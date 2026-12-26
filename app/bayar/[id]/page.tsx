@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AutoDownloadEbook } from "@/components/AutoDownloadEbook";
+import { EbookBonus } from "@/components/EbookBonus";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -113,7 +113,7 @@ async function Payment({
         <p className="mt-2 text-sm text-slate-600">
           {item} sudah aktif di akunmu dan bisa diakses selamanya.
         </p>
-        <AutoDownloadEbook orderId={order.id} />
+        <EbookBonus />
         <Link href="/dashboard" className="mt-6 block rounded-lg bg-brand-600 py-2.5 font-semibold text-white hover:bg-brand-700">
           Mulai tryout
         </Link>

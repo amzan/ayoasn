@@ -1,14 +1,16 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getSessionUser } from "@/lib/auth";
-import { EBOOK_DOWNLOAD_URL, EBOOK_FILENAME, hasEbookAccess } from "@/lib/ebook";
+import { EBOOK_DOWNLOAD_URL, hasEbookAccess } from "@/lib/ebook";
 
 type AccessState = "guest" | "locked" | "unlocked";
 
 const HIGHLIGHTS = [
-  "Peta 10 submateri TIU & trik hitungan tanpa menghitung penuh",
-  "Trik dua langkah TKP agar tembus skor aman di atas 166",
-  "Strategi penalaran TWK & bedah studi kasus terbaru",
+  "Materi TWK, TIU, dan TKP sesuai kisi-kisi Kepmenpan-RB Nomor 674 Tahun 2026",
+  "Trik cepat, latihan pemanasan, dan ringkasan hafalan",
+  "Rencana belajar 8 minggu dengan target skor 470+",
+  "Bonus template Excel untuk mencatat kemajuan tryout",
 ];
 
 /** Bagian showcase Ebook Gratis dengan visual buku 3D; hanya bisa diunduh setelah login & minimal 1 transaksi. */
@@ -55,20 +57,17 @@ function EbookLayout({ access }: { access: AccessState }) {
 
   const bookLabel =
     access === "unlocked"
-      ? "Download Ebook Gratis Catatan Belajar SKD 2027 (PDF)"
+      ? "Download Ebook Gratis Catatan SKD CPNS 2026 (PDF)"
       : access === "locked"
-        ? "Pilih paket tryout premium atau bundel untuk membuka Catatan Belajar SKD 2027"
-        : "Masuk untuk mengunduh Catatan Belajar SKD 2027";
+        ? "Pilih paket tryout premium atau bundel untuk membuka Catatan SKD CPNS 2026"
+        : "Masuk untuk mengunduh Catatan SKD CPNS 2026";
 
   const bookHint =
     access === "unlocked"
-      ? "Klik buku untuk langsung mengunduh file PDF"
+      ? "Klik buku untuk membuka folder unduhan"
       : access === "locked"
         ? "Klik buku untuk memilih paket tryout premium / bundel"
         : "Masuk & selesaikan minimal 1 transaksi untuk mengunduh gratis";
-
-  const bookFooterAction =
-    access === "unlocked" ? "Unduh" : access === "locked" ? "Buka Akses" : "Masuk";
 
   return (
     <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14 lg:py-16">
@@ -82,59 +81,10 @@ function EbookLayout({ access }: { access: AccessState }) {
 
           {/* Container 3D Perspective */}
           <div className="[perspective:1200px]">
-            <div className="relative h-[320px] w-[228px] transition-transform duration-500 ease-out [transform-style:preserve-3d] [transform:rotateY(-22deg)_rotateX(4deg)] group-hover:[transform:rotateY(-8deg)_rotateX(2deg)_translateY(-6px)] motion-reduce:transition-none sm:h-[344px] sm:w-[244px]">
+            <div className="relative h-[300px] w-[228px] transition-transform duration-500 ease-out [transform-style:preserve-3d] [transform:rotateY(-22deg)_rotateX(4deg)] group-hover:[transform:rotateY(-8deg)_rotateX(2deg)_translateY(-6px)] motion-reduce:transition-none sm:h-[321px] sm:w-[244px]">
               {/* Sampul Depan */}
-              <div className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-xl rounded-l-sm bg-linear-to-br from-brand-900 via-brand-700 to-brand-600 p-5 text-white shadow-[18px_20px_36px_-10px_rgba(16,36,81,0.45)] ring-1 ring-white/15 [backface-visibility:hidden] [transform:translateZ(18px)]">
-                {/* Aksen garis kuning kiri seperti layout buku */}
-                <div aria-hidden className="absolute inset-y-0 left-0 w-2 bg-accent-400" />
-                {/* Kilau halus di sampul */}
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-brand-300/20 blur-2xl transition-opacity duration-500 group-hover:opacity-90"
-                />
-
-                <div className="relative pl-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold tracking-[0.18em] text-accent-300 uppercase">
-                      AyoASN
-                    </span>
-                    <span className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white">
-                      FREE PDF
-                    </span>
-                  </div>
-
-                  <p className="mt-5 text-[11px] font-semibold tracking-wider text-brand-200 uppercase">
-                    Ebook Rangkuman
-                  </p>
-                  <h3 className="mt-1.5 text-2xl leading-snug font-extrabold tracking-tight text-white">
-                    Catatan Belajar SKD 2027
-                  </h3>
-                  <div className="mt-3 h-1 w-12 rounded-full bg-accent-400" />
-                  <p className="mt-3 text-xs leading-relaxed text-brand-100">
-                    Panduan visual TIU, TKP &amp; TWK — aturan penilaian, trik cepat, dan strategi waktu.
-                  </p>
-                </div>
-
-                <div className="relative pl-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="rounded-md bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-brand-50">
-                      TIU
-                    </span>
-                    <span className="rounded-md bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-brand-50">
-                      TKP
-                    </span>
-                    <span className="rounded-md bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-brand-50">
-                      TWK
-                    </span>
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-white/15 pt-2.5 text-[11px] font-semibold text-accent-300">
-                    <span>8 Halaman · PDF</span>
-                    <span className="inline-flex items-center gap-1 transition-transform duration-300 group-hover:translate-x-0.5">
-                      {bookFooterAction}
-                      {access === "unlocked" ? <DownloadIcon className="size-3.5" /> : <LockIcon className="size-3.5" />}
-                    </span>
-                  </div>
-                </div>
+              <div className="absolute inset-0 overflow-hidden rounded-r-xl rounded-l-sm shadow-[18px_20px_36px_-10px_rgba(16,36,81,0.45)] ring-1 ring-white/15 [backface-visibility:hidden] [transform:translateZ(18px)]">
+                <Image src="/images/ebook-skd-2026.webp" alt="" fill sizes="244px" className="object-cover" />
               </div>
 
               {/* Punggung Buku (Spine) */}
@@ -144,7 +94,7 @@ function EbookLayout({ access }: { access: AccessState }) {
               >
                 <div className="flex h-full items-center justify-center">
                   <span className="[writing-mode:vertical-rl] rotate-180 text-[9px] font-bold tracking-[0.2em] text-brand-200/80 uppercase">
-                    Catatan Belajar SKD 2027 · AyoASN
+                    Catatan SKD CPNS 2026 · AyoASN
                   </span>
                 </div>
               </div>
@@ -182,14 +132,14 @@ function EbookLayout({ access }: { access: AccessState }) {
         </div>
 
         <h2 id="ebook-gratis-heading" className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-          Catatan Belajar SKD 2027
+          Catatan SKD CPNS 2026
         </h2>
 
         <p className="mt-3 text-base leading-relaxed text-slate-600">
           Rangkuman belajar ringkas dan terstruktur untuk menaklukkan{" "}
           <strong className="font-semibold text-slate-800">TIU, TKP, dan TWK</strong> tanpa harus menghafal
           banyak rumus. Gratis untuk member yang sudah login dan menyelesaikan minimal 1 transaksi tryout premium
-          atau bundel — langsung terunduh otomatis setelah pembayaran selesai.
+          atau bundel — tautan unduhan terbuka setelah pembayaran selesai.
         </p>
 
         <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
@@ -210,7 +160,8 @@ function EbookLayout({ access }: { access: AccessState }) {
           {access === "unlocked" ? (
             <a
               href={EBOOK_DOWNLOAD_URL}
-              download={EBOOK_FILENAME}
+              target="_blank"
+              rel="noopener"
               className="inline-flex items-center gap-2.5 rounded-xl bg-brand-600 px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-brand-600/20 transition hover:bg-brand-700 active:translate-y-px"
             >
               <DownloadIcon className="size-4" />
@@ -234,7 +185,7 @@ function EbookLayout({ access }: { access: AccessState }) {
             </Link>
           )}
           <span className="text-xs font-medium text-slate-500">
-            8 halaman · 1,9 MB · {access === "unlocked" ? "Siap diunduh" : "Otomatis terunduh setelah transaksi"}
+            PDF + template Excel · {access === "unlocked" ? "Siap diunduh" : "Terbuka setelah transaksi"}
           </span>
         </div>
       </div>
@@ -257,7 +208,7 @@ function EbookLink({
 }) {
   if (download) {
     return (
-      <a href={href} download={EBOOK_FILENAME} aria-label={ariaLabel} className={className}>
+      <a href={href} target="_blank" rel="noopener" aria-label={ariaLabel} className={className}>
         {children}
       </a>
     );

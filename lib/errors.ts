@@ -18,7 +18,7 @@ const MESSAGES: Record<string, string> = {
   VOUCHER_MIN_TRANSACTION: "Harga pesanan ini di bawah batas minimal voucher.",
   INVALID_VOUCHER_DATA: "Data voucher tidak valid.",
   VOUCHER_CODE_TAKEN: "Kode voucher sudah digunakan.",
-  EBOOK_LOCKED: "Masuk dan selesaikan minimal 1 pembelian tryout premium atau bundel untuk mengunduh Catatan Belajar SKD 2027 secara gratis.",
+  EBOOK_LOCKED: "Masuk dan selesaikan minimal 1 pembelian tryout premium atau bundel untuk mengunduh Catatan SKD CPNS 2026 secara gratis.",
   PAYMENT_UNAVAILABLE: "Pembayaran sedang tidak tersedia. Coba lagi beberapa saat lagi.",
   PACKAGE_INCOMPLETE: "Paket ini belum siap dikerjakan (jumlah soal belum lengkap).",
   TRYOUT_ON_HOLD: "Semua paket tryout sedang dalam pemeliharaan sementara (pembaruan soal). Silakan coba beberapa saat lagi.",

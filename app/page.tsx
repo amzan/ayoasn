@@ -6,6 +6,7 @@ import { type Activity, ActivityToast } from "@/components/ActivityToast";
 import { AutoSlider } from "@/components/AutoSlider";
 import { FlashSaleBanner } from "@/components/FlashSaleBanner";
 import { FreeEbookSection } from "@/components/FreeEbookSection";
+import { GameBanner } from "@/components/GameBanner";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { IndonesiaDotMap } from "@/components/IndonesiaDotMap";
 import { JsonLd } from "@/components/JsonLd";
@@ -231,6 +232,8 @@ export default function HomePage() {
               </ul>
             </div>
           </div>
+
+          <GameBanner />
         </section>
 
         <section className="bg-brand-50/60">

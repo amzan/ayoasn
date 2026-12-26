@@ -56,9 +56,41 @@ body {
   transform-origin: center;
 }
 
+/* Pantulan cahaya seperti kaca yang melintas di banner game */
+@keyframes kilau-kaca {
+  0%, 55% {
+    transform: translateX(-160%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(420%) skewX(-20deg);
+  }
+}
+
+.kilau-kaca {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 35%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.12) 25%,
+    rgb(255 255 255 / 0.55) 50%,
+    rgb(255 255 255 / 0.12) 62%,
+    rgb(255 255 255 / 0.35) 72%,
+    transparent 80%
+  );
+  animation: kilau-kaca 4.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-twinkle {
     animation: none;
     opacity: 0.85;
+  }
+
+  .kilau-kaca {
+    display: none;
   }
 }

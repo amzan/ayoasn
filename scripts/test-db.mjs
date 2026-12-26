@@ -1632,6 +1632,36 @@ await test("voucher biasa tetap seperti semula: dipakai banyak orang, tanpa Goog
   assert.equal((await db.query(`select is_active from public.vouchers where code = 'BIASA10'`)).rows[0].is_active, true);
 });
 
+console.log("\nPemantauan game");
+await test("admin melihat siapa yang bermain; peserta dan pengunjung ditolak", async () => {
+  await db.query(`delete from game.vouchers`);
+  await db.query(`delete from game.sessions`);
+  const add = async (uid, status, minutes) => (await db.query(`
+    insert into game.sessions (user_id, status, end_reason, ended_at, coins, hearts, place_total, config, started_at, last_activity_at)
+    select $1, $2, case when $2 = 'ended' then 'hearts' end, case when $2 = 'ended' then now() end, 20, 6, 55, to_jsonb(c),
+           now() - $3 * interval '1 minute', now() - $3 * interval '1 minute' from game.config c returning id`, [uid, status, minutes])).rows[0].id;
+  const live = await add(U1, "active", 4);
+  const idle = await add(U2, "active", 6);
+  const ended = await add(GAMER, "ended", 0);
+  const old = await add(GAMER, "ended", 60 * 48);
+  const places = (await db.query(`select id from game.places order by id limit 3`)).rows;
+  for (const [i, status] of ["correct", "void", "active"].entries()) {
+    await db.query(`insert into game.attempts (session_id, user_id, place_id, question_id, status, opened_at, load_deadline_at, deadline_at, settled_at)
+      values ($1, $2, $3, gen_random_uuid(), $4, now(), now(), now(), case when $4 <> 'active' then now() end)`, [live, U1, places[i].id, status]);
+  }
+  const r = await rpc(ADMIN, "admin_game_players");
+  assert.deepEqual(r.sessions.map((s) => [s.id, s.playing, s.end_reason]), [
+    [ended, false, "hearts"], [live, true, null], [idle, false, null], [old, false, "hearts"],
+  ]);
+  const s = r.sessions[1];
+  assert.deepEqual([s.email, s.coins, s.hearts, s.answered, s.place_total], ["budi@example.test", 20, 6, 1, 55]);
+  const today = (await db.query(`select count(*)::int as n, count(distinct user_id)::int as p from game.sessions
+    where (started_at at time zone 'Asia/Jakarta')::date = (now() at time zone 'Asia/Jakarta')::date`)).rows[0];
+  assert.deepEqual([r.today_sessions, r.today_players], [today.n, today.p]);
+  await expectError(rpc(U1, "admin_game_players"), /FORBIDDEN/);
+  await expectError(asAnon((tx) => tx.query(`select public.admin_game_players()`)), /permission denied/);
+});
+
 console.log("\nKeamanan");
 await test("semua tabel ber-RLS; anon/authenticated tanpa TRUNCATE dkk.", async () => {
   const { rows } = await db.query(`

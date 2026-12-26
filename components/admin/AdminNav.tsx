@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/admin/bundel", label: "Paket Bundel" },
   { href: "/admin/flash-sale", label: "Flash Sale" },
   { href: "/admin/voucher", label: "Voucher" },
+  { href: "/admin/game", label: "Meowi Quest" },
   { href: "/admin/toakbar", label: "Tryout Akbar" },
   { href: "/admin/popup", label: "Iklan Pop Up" },
   { href: "/admin/transaksi", label: "Transaksi" },

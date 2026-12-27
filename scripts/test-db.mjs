@@ -1312,7 +1312,7 @@ await test("acara toakbar-2026 terpasang; status publik tanpa data peserta", asy
     select '${AKBAR}', question_id, position from public.package_questions where package_id = '${DEMO}';
     insert into public.packages (id, category_id, slug, title, is_premium, price, is_published)
     values ('${PROMO}', '10000000-0000-4000-8000-000000000002', 'promo-akbar', 'Promo', true, 12000, true);
-    update public.events set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where id = '${EV}';
+    update public.events set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days', discount_until = now() + interval '9 days' where id = '${EV}';
   `);
   const st = await asAnon(async (tx) => (await tx.query(`select public.get_event_status($1) as r`, [EV])).rows[0].r);
   assert.deepEqual([st.phase, st.quota, st.registered, st.package_id, st.discount_percent, st.me], ["upcoming", 500, 0, AKBAR, 10, null]);

@@ -265,14 +265,14 @@ Uji lokal (opsional): `docker build --secret id=build_env,src=.env.local -t ayoa
 ## Pembayaran (Mayar)
 
 Aktif bila `MAYAR_API_KEY` dan `SUPABASE_SECRET_KEY` terisi; berlaku untuk bundel dan paket premium yang punya
-**Harga**. Alur: `create_order` (harga dari database) → `/bayar/[id]` → **Bayar sekarang** membuat payment request
+**Harga**. Alur: `create_order` (harga dari database) → `/bayar/[id]` → **Bayar dengan QRIS** membuat payment request
 Mayar dan membuka checkout-nya → peserta membayar → status dicek ke API Mayar (saat webhook `/api/mayar/webhook`
 masuk, dan saat peserta membuka halaman bayar atau dashboard) → `fulfill_order` → akses aktif selamanya.
 Isi webhook Mayar tidak bertanda tangan, jadi tidak pernah dipercaya langsung; panggilan beruntun digabung menjadi
 paling banyak satu pengecekan per 40 detik (`lib/webhook-queue.ts`) agar banjir permintaan palsu tidak menghabiskan kuota API. Tautan bayar berlaku 7 hari.
 
-1. Daftar di [mayar.id](https://mayar.id), verifikasi akun, lalu pilih metode pembayaran yang ditawarkan di
-   *Settings → Payment Methods*. Halaman checkout Mayar mengikuti pengaturan ini.
+1. Daftar di [mayar.id](https://mayar.id), verifikasi akun, lalu aktifkan hanya **QRIS** di *Settings → Payment Methods*.
+   Halaman checkout Mayar mengikuti pengaturan ini, dan halaman bayar di web hanya menawarkan QRIS.
 2. *Integration → API Keys*: buat kunci tipe **Read & Write** → `MAYAR_API_KEY` (kunci *Read Only* tidak bisa
    membuat pembayaran).
 3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.

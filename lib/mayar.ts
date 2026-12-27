@@ -1,7 +1,6 @@
 // Pembayaran lewat Mayar (headless API v2). Hanya untuk kode server: memakai kunci rahasia.
 import { after } from "next/server";
 import { SITE_URL } from "@/lib/env";
-import { CONVENIENCE_FEE } from "@/lib/payments";
 import { pushPaidOrder } from "@/lib/push";
 import { adminDb } from "@/lib/supabase/admin";
 
@@ -17,6 +16,8 @@ export const isMayarConfigured = () => Boolean(process.env.SUPABASE_SECRET_KEY &
 
 /** Masa berlaku tautan bayar, sekaligus rentang order yang dicek ulang oleh syncPendingOrders. */
 const PAYABLE_MS = 7 * 86_400_000;
+/** Biaya layanan metode selain QRIS, sudah dihapus. Tautan bayar yang dibuat sebelumnya masih bisa dilunasi. */
+const OLD_FEE = 500;
 export const isOrderExpired = (createdAt: string) => Date.now() > new Date(createdAt).getTime() + PAYABLE_MS;
 
 interface MayarPayment {
@@ -76,8 +77,6 @@ export async function getMayarCheckoutUrl(order: {
   title: string;
   email: string | null;
   mayarId: string | null;
-  /** Peserta memilih QRIS: tanpa biaya layanan. Halaman Mayar sendiri tidak bisa dikunci ke satu metode. */
-  qris: boolean;
   createdAt: string;
   /** Voucher dari game: tautan bayar ikut berakhir bersama vouchernya. */
   voucherEndsAt?: string;
@@ -86,12 +85,11 @@ export async function getMayarCheckoutUrl(order: {
     new Date(order.createdAt).getTime() + PAYABLE_MS,
     order.voucherEndsAt ? new Date(order.voucherEndsAt).getTime() : Infinity,
   );
-  const amount = order.amount + (order.qris ? 0 : CONVENIENCE_FEE);
   let mayarId = order.mayarId;
   const returnUrl = `${SITE_URL}/bayar/${order.id}`;
   const body: Record<string, unknown> = {
     name: `AyoASN: ${order.title}`,
-    amount,
+    amount: order.amount,
     email: order.email ?? undefined,
     description: `Order ${order.id}`,
     redirectUrl: returnUrl,
@@ -108,8 +106,8 @@ export async function getMayarCheckoutUrl(order: {
       if (existing !== "missing" && !isClosed(existing)) {
         // Sudah lunas: halaman bayar akan melunasi order saat dibuka.
         if (existing.status === "paid") return returnUrl;
-        if (existing.amount === amount) return existing.linkUrl ?? null;
-        // Peserta berganti metode, jadi nominalnya berbeda: tutup dulu yang lama.
+        if (existing.amount === order.amount) return existing.linkUrl ?? null;
+        // Tautan lama yang masih memuat biaya layanan: tutup dulu, lalu buat yang baru.
         if (!(await closeMayarPayment(order.id, mayarId))) return null;
         mayarId = null;
       }
@@ -178,8 +176,8 @@ export async function syncPendingOrders(filter: { userId?: string; orderId?: str
       try {
         const p = await getMayarPayment(o.mayar_id);
         if (p === "missing" || p.status !== "paid") return;
-        // QRIS ditagih tepat sebesar order, metode lain ditambah biaya layanan.
-        if (p.amount !== o.amount + CONVENIENCE_FEE && p.amount !== o.amount) {
+        // Tautan lama untuk metode selain QRIS ditagih dengan tambahan biaya layanan.
+        if (p.amount !== o.amount + OLD_FEE && p.amount !== o.amount) {
           return console.error("Nominal Mayar tidak cocok, periksa manual:", o.id, p.amount, o.amount);
         }
         const { error } = await db.rpc("fulfill_order", { p_order_id: o.id, p_amount: o.amount });

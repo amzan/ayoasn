@@ -67,14 +67,12 @@ assert.deepEqual(await close("paid"), { ok: false, closed: false, released: fals
 assert.deepEqual(await close("unpaid", "paid"), { ok: false, closed: true, released: false });
 console.log("  ✓ sudah dibayar, juga tepat saat ditutup: order tidak diubah");
 
-const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: null, qris: false, createdAt: new Date().toISOString() };
+const order = { id: "o1", amount: 49000, title: "Uji", email: null, mayarId: null, createdAt: new Date().toISOString() };
 log = [];
 assert.equal(await getMayarCheckoutUrl(order), "http://bayar");
 assert.match(log[0], /amount=eq\.49000/);
-assert.equal(billed, 49500);
-await getMayarCheckoutUrl({ ...order, qris: true });
 assert.equal(billed, 49000);
-console.log("  ✓ QRIS tanpa biaya layanan, metode lain ditambah Rp500");
+console.log("  ✓ ditagih tepat sebesar order");
 assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
 const voucherEndsAt = new Date(Date.now() + 3_600_000).toISOString();
 await getMayarCheckoutUrl({ ...order, voucherEndsAt });
@@ -83,20 +81,20 @@ await getMayarCheckoutUrl({ ...order, voucherEndsAt: new Date(Date.now() + 30 * 
 assert.equal(new Date(expiredAt) - new Date(order.createdAt), 7 * 86_400_000);
 console.log("  ✓ tautan berakhir bersama voucher game, paling lama 7 hari");
 const open = { ...order, mayarId: "m1" };
-const reopen = async (qris, to) => {
+const reopen = async (amount, to) => {
   status = "unpaid";
-  paidAmount = 49000;
+  paidAmount = amount;
   onClose = () => void (status = to);
   log = [];
   billed = 0;
-  return { url: await getMayarCheckoutUrl({ ...open, qris }), closed: log.includes("tutup"), billed };
+  return { url: await getMayarCheckoutUrl(open), closed: log.includes("tutup"), billed };
 };
-assert.deepEqual(await reopen(true, "closed"), { url: "http://lama", closed: false, billed: 0 });
-assert.deepEqual(await reopen(false, "closed"), { url: "http://bayar", closed: true, billed: 49500 });
+assert.deepEqual(await reopen(49000, "closed"), { url: "http://lama", closed: false, billed: 0 });
+assert.deepEqual(await reopen(49500, "closed"), { url: "http://bayar", closed: true, billed: 49000 });
 assert.match(log.at(-1), /"mayar_id":"m2".*mayar_id=is\.null/);
-assert.deepEqual(await reopen(false, "unpaid"), { url: null, closed: true, billed: 0 });
-assert.deepEqual(await reopen(false, "paid"), { url: null, closed: true, billed: 0 });
-console.log("  ✓ metode sama memakai tautan lama; ganti metode menutupnya dulu, tidak pernah ada dua tagihan terbuka");
+assert.deepEqual(await reopen(49500, "unpaid"), { url: null, closed: true, billed: 0 });
+assert.deepEqual(await reopen(49500, "paid"), { url: null, closed: true, billed: 0 });
+console.log("  ✓ nominal sama memakai tautan lama; yang memuat biaya layanan ditutup dulu, tidak pernah ada dua tagihan terbuka");
 saved = []; // voucher dipasang di tab lain saat tautan sedang dibuat
 assert.equal(await getMayarCheckoutUrl(order), null);
 console.log("  ✓ tautan dengan nominal lama tidak dipakai");
@@ -112,4 +110,4 @@ const fulfilled = async (amount) => {
 assert.deepEqual(await fulfilled(49500), [49000]);
 assert.deepEqual(await fulfilled(49000), [49000]);
 for (const wrong of [48999, 49499, 49501, 500, undefined]) assert.deepEqual(await fulfilled(wrong), []);
-console.log("  ✓ lunas dengan atau tanpa biaya layanan; nominal lain ditolak");
+console.log("  ✓ lunas sebesar order, juga tautan lama dengan biaya layanan; nominal lain ditolak");

@@ -237,7 +237,9 @@ build (±1–2 GB). Build dilakukan di server karena `sharp` (pengolah gambar) b
 6. Pasang SSL (cPanel → **SSL/TLS Status** → *Run AutoSSL*), lalu daftarkan domain:
    - Supabase → Authentication → URL Configuration: *Site URL* `https://ayoasn.com`, *Redirect URLs*
      `https://ayoasn.com/auth/callback`.
-   - Google Cloud → OAuth Client: *Authorized JavaScript origins* `https://ayoasn.com`.
+   - Google Cloud → OAuth Client: *Authorized JavaScript origins* `https://ayoasn.com`. Jangan hapus *Authorized
+     redirect URIs* `https://<project-ref>.supabase.co/auth/v1/callback`: tanpa itu semua login Google ditolak
+     (`redirect_uri_mismatch`).
    - Cloudflare Turnstile: tambahkan hostname `ayoasn.com`.
 
 **Pembaruan berikutnya:** unggah kode baru, jalankan langkah 4, lalu Restart. Alternatifnya, pakai

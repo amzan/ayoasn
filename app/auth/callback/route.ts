@@ -23,6 +23,9 @@ export async function GET(request: NextRequest) {
       }
       return response;
     }
+    console.error("Login gagal menukar kode:", error.code ?? error.name, error.message);
+  } else {
+    console.error("Login kembali tanpa kode:", searchParams.get("error"), searchParams.get("error_description"));
   }
 
   return redirectTo(`/login?error=auth&next=${encodeURIComponent(next)}`);

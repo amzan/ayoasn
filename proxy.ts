@@ -1,7 +1,19 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { SITE_URL } from "@/lib/env";
+import { loginRedirect } from "@/lib/login-redirect";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+  const to = loginRedirect(SITE_URL, {
+    method: request.method, host: request.headers.get("host"), pathname, params: searchParams,
+  });
+  if (to) {
+    const url = to.origin ? new URL(to.origin) : request.nextUrl.clone();
+    url.pathname = to.pathname;
+    url.search = to.search;
+    return NextResponse.redirect(url);
+  }
   return updateSession(request);
 }
 

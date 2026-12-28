@@ -12,7 +12,8 @@
     "test:db": "node scripts/test-db.mjs",
     "typecheck": "tsc --noEmit",
     "test:import": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-import.mts",
-    "test": "npm run test:db && npm run test:import && npm run test:exam && npm run test:webhook && npm run test:mayar",
+    "test": "npm run test:db && npm run test:import && npm run test:exam && npm run test:webhook && npm run test:mayar && npm run test:login",
+    "test:login": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-login.mts",
     "test:mayar": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-mayar.mjs",
     "test:webhook": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-webhook.mts",
     "test:exam": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-exam.mts"

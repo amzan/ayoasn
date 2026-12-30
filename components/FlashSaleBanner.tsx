@@ -9,8 +9,8 @@ interface TimeLeft {
   seconds: number;
 }
 
-function calcTimeLeft(endsMs: number): TimeLeft | null {
-  const diff = endsMs - Date.now();
+function calcTimeLeft(endsMs: number, nowMs: number): TimeLeft | null {
+  const diff = endsMs - nowMs;
   if (diff <= 0) return null;
   const totalSeconds = Math.floor(diff / 1000);
   const days = Math.floor(totalSeconds / 86_400);
@@ -27,16 +27,19 @@ export function FlashSaleBanner({
   title,
   discountPercent,
   endsAt,
+  nowMs,
 }: {
   title: string;
   discountPercent: number;
   endsAt: string;
+  /** Waktu server saat render, agar tampilan awal di browser sama dengan HTML dari server. */
+  nowMs: number;
 }) {
   const endsMs = new Date(endsAt).getTime();
-  const [left, setLeft] = useState<TimeLeft | null>(() => calcTimeLeft(endsMs));
+  const [left, setLeft] = useState<TimeLeft | null>(() => calcTimeLeft(endsMs, nowMs));
 
   useEffect(() => {
-    const tick = () => setLeft(calcTimeLeft(endsMs));
+    const tick = () => setLeft(calcTimeLeft(endsMs, Date.now()));
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);

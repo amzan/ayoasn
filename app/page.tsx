@@ -502,9 +502,12 @@ async function Packages() {
 async function FlashSaleBar() {
   await io();
   const settings = await getFlashSaleSettings();
-  const active = resolveActiveFlashSale(settings);
+  const nowMs = new Date().getTime();
+  const active = resolveActiveFlashSale(settings, nowMs);
   if (!active) return null;
-  return <FlashSaleBanner title={active.title} discountPercent={active.discountPercent} endsAt={active.endsAt} />;
+  return (
+    <FlashSaleBanner title={active.title} discountPercent={active.discountPercent} endsAt={active.endsAt} nowMs={nowMs} />
+  );
 }
 
 async function TryoutAkbarBar() {

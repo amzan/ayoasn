@@ -433,6 +433,7 @@ async function Packages() {
     getFlashSaleSettings(),
   ]);
   const flash = resolveActiveFlashSale(flashSettings);
+  const sale = (n: number) => rupiah(applyFlashSale(n, flash?.discountPercent ?? 0));
   const packages = (data ?? []) as {
     id: string;
     slug: string;
@@ -463,7 +464,7 @@ async function Packages() {
                 p.is_premium ? "bg-accent-100 text-brand-900" : "bg-emerald-100 text-emerald-800"
               }`}
             >
-              {p.is_premium ? (p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
+              {p.is_premium ? (p.price ? `Premium · ${sale(p.price)}` : "Premium") : "Gratis"}
             </span>
           </div>
           {p.description && <p className="mt-2 flex-1 text-sm text-slate-600">{p.description}</p>}
@@ -474,7 +475,7 @@ async function Packages() {
             {p.is_premium && p.price ? (
               <form action={buyPackage.bind(null, p.id)} className="flex-1">
                 <button type="submit" className="w-full rounded-lg bg-accent-400 py-2 font-semibold text-brand-900 hover:bg-accent-300">
-                  Beli {rupiah(flash ? applyFlashSale(p.price, flash.discountPercent) : p.price)}
+                  Beli {sale(p.price)}
                 </button>
               </form>
             ) : (

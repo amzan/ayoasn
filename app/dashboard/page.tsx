@@ -9,6 +9,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { requireUser } from "@/lib/auth";
 import { GAME_URL } from "@/lib/env";
 import { messageForCode } from "@/lib/errors";
+import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { syncPendingOrders } from "@/lib/mayar";
 import { createClient } from "@/lib/supabase/server";
 import { BUNDLE_ID, getBundle, HEMAT_BUNDLE_ID, rupiah } from "@/lib/payments";
@@ -41,7 +42,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   // Cadangan bila webhook Mayar terlambat/gagal: cek order pending milik peserta ini.
   await syncPendingOrders({ userId: user.id });
   const supabase = await createClient();
-  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle, hemat] = await Promise.all([
+  const [{ data: pkgs }, { data: open }, { data: done }, { data: access }, { data: orderData }, bundle, hemat, flashSettings] = await Promise.all([
     supabase
       .from("packages")
       .select("id, slug, title, is_premium, is_practice, price, duration_minutes, package_sections(subtest, question_count)")
@@ -74,7 +75,9 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
       .limit(20),
     getBundle(supabase),
     getBundle(supabase, HEMAT_BUNDLE_ID),
+    getFlashSaleSettings(),
   ]);
+  const discountPercent = resolveActiveFlashSale(flashSettings)?.discountPercent ?? 0;
   const onHold = await isTryoutOnHold();
   const owned = new Set((access ?? []).map((a) => a.package_id as string));
   const locked = (p: { id: string; is_premium: boolean }) => p.is_premium && user.role !== "admin" && !owned.has(p.id);
@@ -224,7 +227,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           <div className="mb-4 flex flex-col gap-3 rounded-2xl bg-brand-700 p-4 text-white sm:flex-row sm:items-center">
             <div className="flex-1">
               <p className="font-bold">
-                {bundle.title} {rupiah(bundle.price)}
+                {bundle.title} {rupiah(applyFlashSale(bundle.price, discountPercent))}
               </p>
               <p className="text-sm text-brand-100">
                 Akses {bundle.packageIds.size} paket soal premium seumur hidup, lengkap dengan peringkat.
@@ -241,7 +244,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
           <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center">
             <div className="flex-1">
               <p className="font-bold">
-                {hemat.title} {rupiah(hemat.price)}
+                {hemat.title} {rupiah(applyFlashSale(hemat.price, discountPercent))}
               </p>
               <p className="text-sm text-slate-600">
                 Akses {hemat.packageIds.size} tryout premium seumur hidup, lengkap dengan peringkat.
@@ -257,7 +260,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         {packages.length === 0 && <p className="text-sm text-slate-500">Belum ada paket yang terbit.</p>}
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {packages.slice(0, DASHBOARD_TRYOUTS).map((p) => (
-            <TryoutCard key={p.id} p={p} locked={locked(p)} bundle={bundle} back="/dashboard" />
+            <TryoutCard key={p.id} p={p} locked={locked(p)} bundle={bundle} discountPercent={discountPercent} back="/dashboard" />
           ))}
         </ul>
         {packages.length > 0 && (

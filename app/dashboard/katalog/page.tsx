@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { TryoutCard, type TryoutCardPackage } from "@/components/TryoutCard";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
+import { getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { getBundle } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +35,7 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/dashboard/k
   const user = await requireUser("/dashboard/katalog");
   const { error } = await searchParams;
   const supabase = await createClient();
-  const [{ data: pkgs }, { data: access }, bundle] = await Promise.all([
+  const [{ data: pkgs }, { data: access }, bundle, flashSettings] = await Promise.all([
     supabase
       .from("packages")
       .select("id, slug, title, is_premium, price, duration_minutes, package_sections(question_count)")
@@ -48,7 +49,9 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/dashboard/k
       .eq("user_id", user.id)
       .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`),
     getBundle(supabase),
+    getFlashSaleSettings(),
   ]);
+  const discountPercent = resolveActiveFlashSale(flashSettings)?.discountPercent ?? 0;
   const owned = new Set((access ?? []).map((a) => a.package_id as string));
   const packages = (pkgs ?? []) as TryoutCardPackage[];
 
@@ -69,6 +72,7 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/dashboard/k
               p={p}
               locked={p.is_premium && user.role !== "admin" && !owned.has(p.id)}
               bundle={bundle}
+              discountPercent={discountPercent}
               back="/dashboard/katalog"
             />
           ))}

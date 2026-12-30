@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { EMBEDDED_IMAGE_PREFIX, type EmbeddedImage, ImportFileError, readImportFile } from "@/lib/admin/import-file";
 import { type ImportRow, parseImportRecords, type ParsedImport } from "@/lib/admin/question-input";
+import { isBankFile } from "@/lib/admin/question-bank";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
 import type { ActionResult, ImportCommitResult, ImportPreview } from "@/lib/admin/types";
 import type { Subtest } from "@/lib/exam/types";
@@ -16,6 +17,10 @@ async function parseUpload(formData: FormData): Promise<Upload | { error: string
   if (!(file instanceof File) || file.size === 0) return { error: "Pilih file .xlsx atau .csv terlebih dahulu." };
   try {
     const { records, images } = await readImportFile(await file.arrayBuffer(), file.name);
+    // Import selalu menambah soal, jadi file bank soal di sini akan menggandakan seluruh isinya.
+    if (isBankFile(records)) {
+      return { error: "Ini file unduhan bank soal. Unggah lewat halaman Unduh & Ganti Bank Soal agar soalnya tidak menjadi ganda." };
+    }
     const parsed = parseImportRecords(records);
     if (parsed.missingColumns.length) {
       return {

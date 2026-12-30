@@ -1729,5 +1729,146 @@ await test("payload SQL injection diperlakukan sebagai teks biasa", async () => 
   assert.equal(await count(), before);
 });
 
+console.log("\nAdmin: unduh & ganti bank soal massal");
+{
+  const exportBank = () => rpc(ADMIN, "admin_export_questions");
+  const toRows = (questions) => questions.map((q, i) => ({ row: i + 2, ...q }));
+  const replace = (rows, over = {}, uid = ADMIN) =>
+    rpc(uid, "admin_replace_question_bank", { p_rows: JSON.stringify(rows), p_commit: true, ...over });
+  // Sidik jari seluruh isi bank soal, untuk membuktikan "tidak ada yang berubah".
+  const snapshot = async () => (await db.query(`
+    select md5(coalesce((select string_agg(q::text, '|' order by q.id) from public.questions q), '')
+      || coalesce((select string_agg(o::text, '|' order by o.id) from public.question_options o), '')
+      || coalesce((select string_agg(pq::text, '|' order by pq.package_id, pq.question_id) from public.package_questions pq), '')
+      || coalesce((select string_agg(t::text, '|' order by t.id) from public.topics t), '')) as h`)).rows[0].h;
+  const newPkg = (slug, twkCount) => rpc(ADMIN, "admin_save_package", {
+    p_id: null,
+    p_data: JSON.stringify({
+      category_id: "10000000-0000-4000-8000-000000000001", slug, title: `Paket ${slug}`,
+      sections: [{ subtest: "TWK", question_count: twkCount, passing_grade: 5 }],
+    }),
+  });
+  const inPkg = async (pkg) => (await db.query(
+    `select q.id, q.body from public.package_questions pq join public.questions q on q.id = pq.question_id
+     where pq.package_id = $1 order by pq.position`, [pkg])).rows;
+  const only = (r) => ({ inserted: r.inserted, updated: r.updated, unchanged: r.unchanged, attached: r.attached, detached: r.detached, removed: r.removed });
+
+  await test("hanya admin yang bisa mengunduh & mengganti", async () => {
+    await expectError(rpc(U1, "admin_export_questions"), /FORBIDDEN/);
+    await expectError(replace([twk()], {}, U1), /FORBIDDEN/);
+    await expectError(asAnon((tx) => tx.query(`select public.admin_export_questions()`)), /permission denied/);
+  });
+
+  await test("unduh lalu unggah tanpa revisi: tidak ada satu pun data yang berubah", async () => {
+    const bank = await exportBank();
+    assert.equal(bank.questions.length, await countQ());
+    const links = (await db.query(`select count(*)::int as n from public.package_questions`)).rows[0].n;
+    assert.equal(bank.questions.reduce((s, q) => s + q.package_ids.length, 0), links);
+    const before = await snapshot();
+    const res = await replace(toRows(bank.questions), { p_exported_at: bank.exported_at });
+    assert.deepEqual(only(res), { inserted: 0, updated: 0, unchanged: bank.questions.length, attached: 0, detached: 0, removed: 0 });
+    assert.deepEqual([res.stale, res.topics_created], [0, 0]);
+    assert.equal(await snapshot(), before);
+  });
+
+  // Paket X: q1 (dikerjakan U1), q2 (dikerjakan U1), q3 belum pernah dikerjakan. Paket Y: q3 & q4.
+  const X = await newPkg("bank-x", 2);
+  const Y = await newPkg("bank-y", 2);
+  const ids = [];
+  for (const n of [1, 2, 3, 4]) ids.push(await saveQ(ADMIN, null, twk({ body: `Bank massal ${n}` })));
+  const [q1, q2, q3, q4] = ids;
+  await rpc(ADMIN, "admin_add_package_questions", { p_package_id: X, p_question_ids: [q1, q2, q3] });
+  await rpc(ADMIN, "admin_add_package_questions", { p_package_id: Y, p_question_ids: [q3, q4] });
+  await db.query(`update public.packages set is_published = true where id = any($1)`, [[X, Y]]);
+  await db.query(`update public.app_settings set tryout_hold = false`);
+  const att = await rpc(U1, "start_attempt", { p_package_id: X });
+  const paper = await rpc(U1, "get_attempt_questions", { p_attempt_id: att });
+  assert.deepEqual(paper.questions.map((q) => q.id), [q1, q2]);
+  await rpc(U1, "save_answer", { p_attempt_id: att, p_question_id: q2, p_option_id: paper.questions[1].options[1].id, p_is_doubtful: false });
+  await rpc(U1, "submit_attempt", { p_attempt_id: att });
+
+  const mine = async () => {
+    const bank = await exportBank();
+    return { bank, rows: toRows(bank.questions.filter((q) => ids.includes(q.id))) };
+  };
+
+  await test("pratinjau melaporkan hasil sebenarnya tanpa mengubah apa pun", async () => {
+    const { bank, rows } = await mine();
+    // q1 direvisi, q2 dihapus dari file, q3 hanya tersisa di Y, q4 dihapus, satu soal baru untuk X.
+    const revised = [
+      { ...rows.find((r) => r.id === q1), body: "Bank massal 1 (revisi)", topic: "Topik Massal Baru" },
+      { ...rows.find((r) => r.id === q3), package_ids: [Y] },
+      { row: 9, package_ids: [X], ...twk({ body: "Bank massal baru" }) },
+    ];
+    const before = await snapshot();
+    const seen = await replace(revised, { p_commit: false, p_exported_at: bank.exported_at });
+    assert.equal(await snapshot(), before, "pratinjau tidak boleh menulis");
+    assert.deepEqual(only(seen), { inserted: 1, updated: 1, unchanged: 1, attached: 1, detached: 3, removed: 2 });
+    assert.deepEqual([seen.archived, seen.deleted, seen.history_changed, seen.stale, seen.topics_created], [1, 1, 1, 0, 1]);
+    assert.deepEqual(seen.packages.map((p) => [p.id, p.before, p.after, p.sections[0].assigned]), [[X, 3, 2, 2], [Y, 2, 1, 1]]);
+    assert.ok(seen.untouched.length > 0 && !seen.untouched.includes("Paket bank-x"));
+
+    // Data berubah di antara pratinjau & simpan → dibatalkan seluruhnya.
+    const other = await saveQ(ADMIN, null, twk({ body: "Ditambah admin lain" }));
+    await rpc(ADMIN, "admin_add_package_questions", { p_package_id: Y, p_question_ids: [other] });
+    const mid = await snapshot();
+    await expectError(replace(revised, { p_expect: JSON.stringify(seen), p_exported_at: bank.exported_at }), /BANK_CHANGED/);
+    assert.equal(await snapshot(), mid);
+    await rpc(ADMIN, "admin_delete_question", { p_id: other });
+
+    const demo = await inPkg(DEMO);
+    const done = await replace(revised, { p_expect: JSON.stringify(seen), p_exported_at: bank.exported_at });
+    assert.deepEqual(done, seen, "hasil simpan = pratinjau");
+    assert.deepEqual((await inPkg(X)).map((q) => q.body), ["Bank massal 1 (revisi)", "Bank massal baru"]);
+    assert.deepEqual((await inPkg(Y)).map((q) => q.id), [q3], "stok kurang tetap tersimpan");
+    assert.deepEqual(await inPkg(DEMO), demo, "paket yang tidak disebut tidak tersentuh");
+  });
+
+  await test("soal terpakai yang dibuang dinonaktifkan, yang belum terpakai dihapus; riwayat peserta utuh", async () => {
+    const { rows } = await db.query(`select id, is_active from public.questions where id = any($1)`, [ids]);
+    const active = Object.fromEntries(rows.map((r) => [r.id, r.is_active]));
+    assert.deepEqual([active[q1], active[q2], active[q3], active[q4]], [true, false, true, undefined]);
+    const review = await rpc(U1, "get_attempt_review", { p_attempt_id: att });
+    assert.deepEqual(review.questions.map((q) => q.id), [q1, q2]);
+    const answered = (await db.query(`select option_id from public.attempt_answers where attempt_id = $1 and question_id = $2`, [att, q2])).rows[0];
+    assert.equal(answered.option_id, paper.questions[1].options[1].id);
+    await expectDetail(rpc(U2, "start_attempt", { p_package_id: Y }), /PACKAGE_INCOMPLETE/);
+  });
+
+  await test("mengunggah file yang sama dua kali tidak menggandakan soal", async () => {
+    const file = [
+      { row: 2, package_ids: [X], ...twk({ body: "Bank massal ulang A" }) },
+      { row: 3, package_ids: [X, Y], ...twk({ body: "Bank massal ulang B" }) },
+      { row: 4, package_ids: [], ...twk({ body: "Bank massal tanpa paket" }) },
+      // id yang sudah tidak ada (mis. dari file cadangan lama) → dianggap soal baru
+      { row: 5, id: q4, package_ids: [Y], ...twk({ body: "Bank massal 4" }) },
+    ];
+    assert.equal((await replace(file)).inserted, 4);
+    const before = await snapshot();
+    assert.deepEqual(only(await replace(file)), { inserted: 0, updated: 0, unchanged: 4, attached: 0, detached: 0, removed: 0 });
+    assert.equal(await snapshot(), before);
+  });
+
+  await test("soal yang diubah di web setelah file diunduh dilaporkan", async () => {
+    const bank = await exportBank();
+    const rows = toRows(bank.questions.filter((q) => q.package_ids.includes(X)));
+    await saveQ(ADMIN, rows[0].id, twk({ body: "Diubah di web" }));
+    assert.equal((await replace(rows, { p_commit: false, p_exported_at: bank.exported_at })).stale, 1);
+  });
+
+  await test("satu baris salah / id ganda / paket tak dikenal → semuanya batal", async () => {
+    const before = await snapshot();
+    const ok = { row: 2, package_ids: [X], ...twk({ body: "Tidak boleh tersimpan", topic: "Topik gagal" }) };
+    const bad = { row: 7, package_ids: [X], ...twk({ options: [{ label: "A", body: "a" }, { label: "B", body: "b" }] }) };
+    await expectDetail(replace([ok, bad]), /INVALID_QUESTION_DATA/, /^Baris 7: .*kunci/);
+    await expectDetail(replace([{ ...ok, id: q1 }, { ...ok, id: q1 }]), /INVALID_QUESTION_DATA/, /lebih dari satu baris/);
+    await expectError(replace([{ ...ok, package_ids: ["99999999-0000-4000-8000-000000000009"] }]), /PACKAGE_NOT_FOUND/);
+    await expectError(replace([]), /INVALID_QUESTION_DATA/);
+    // q1 pernah dikerjakan: subtesnya terkunci
+    await expectDetail(replace([{ row: 3, id: q1, package_ids: [X], ...tkp() }]), /QUESTION_IN_USE/, /^Baris 3:/);
+    assert.equal(await snapshot(), before);
+  });
+}
+
 console.log(`\nSemua ${passed} uji lulus.`);
 await db.close();

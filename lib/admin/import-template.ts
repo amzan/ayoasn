@@ -50,7 +50,8 @@ export const TEMPLATE_EXAMPLES: TemplateRow[] = [
   },
 ];
 
-const GUIDE: [string, string][] = [
+/** Penjelasan kolom soal; dipakai juga oleh file unduhan bank soal. */
+export const COLUMN_GUIDE: [string, string][] = [
   ["subtes", "Wajib. TWK, TIU, atau TKP."],
   ["topik", "Opsional. Nama sub-materi; dibuat otomatis bila belum ada."],
   ["soal", "Wajib. Teks soal. Rumus boleh ditulis di antara tanda $ … $."],
@@ -60,24 +61,35 @@ const GUIDE: [string, string][] = [
   ["kunci", "Wajib untuk TWK/TIU: huruf opsi yang benar (A–E). Kosongkan untuk TKP."],
   ["bobot_a … bobot_e", "Wajib untuk TKP: nilai 1–5 untuk tiap opsi, minimal satu opsi bernilai 5. Kosongkan untuk TWK/TIU."],
   ["pembahasan", "Opsional, tetapi sangat disarankan. Ditampilkan setelah ujian selesai."],
-  ["", ""],
-  ["Catatan", "Jika ada satu baris yang salah, tidak ada soal yang disimpan. Perbaiki baris yang ditandai lalu unggah lagi."],
-  ["", "Maksimal 1.000 soal per file; .xlsx maks. 20 MB (termasuk gambar), .csv maks. 5 MB. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
+];
+
+export const IMAGE_GUIDE: [string, string][] = [
   ["Gambar", "Gambar bisa ditempel (Ctrl+V), lewat Insert → Pictures → Place in Cell, atau Place over Cells. Letakkan pojok kiri atas gambar di dalam sel tujuan pada baris soal yang sama."],
   ["", "Satu gambar per sel, format PNG atau JPG (GIF/WEBP juga diterima), maks. 2 MB per gambar. Gambar di kolom soal dianggap gambar soal; gambar di kolom opsi_a dianggap gambar opsi A, dst."],
   ["", "Gambar hanya terbaca dari file .xlsx. Untuk CSV, isi kolom gambar dengan URL."],
 ];
+
+const GUIDE: [string, string][] = [
+  ...COLUMN_GUIDE,
+  ["", ""],
+  ["Catatan", "Jika ada satu baris yang salah, tidak ada soal yang disimpan. Perbaiki baris yang ditandai lalu unggah lagi."],
+  ["", "Maksimal 1.000 soal per file; .xlsx maks. 20 MB (termasuk gambar), .csv maks. 5 MB. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
+  ...IMAGE_GUIDE,
+];
+
+export function columnWidth(key: string): number {
+  if (key === "soal" || key === "pembahasan") return 60;
+  if (key.startsWith("opsi")) return 28;
+  if (key === "topik") return 24;
+  return key.startsWith("gambar") ? 16 : 10;
+}
 
 export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "AyoASN";
 
   const sheet = wb.addWorksheet("Soal", { views: [{ state: "frozen", ySplit: 1 }] });
-  sheet.columns = TEMPLATE_COLUMNS.map((key) => ({
-    header: key,
-    key,
-    width: key === "soal" || key === "pembahasan" ? 60 : key.startsWith("opsi") ? 28 : key === "topik" ? 24 : key.startsWith("gambar") ? 16 : 10,
-  }));
+  sheet.columns = TEMPLATE_COLUMNS.map((key) => ({ header: key, key, width: columnWidth(key) }));
   sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E06AA" } };
   for (const ex of TEMPLATE_EXAMPLES) sheet.addRow(ex);

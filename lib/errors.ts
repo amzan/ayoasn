@@ -50,6 +50,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_QUESTION_DATA: "Data soal tidak valid.",
   INVALID_PACKAGE_DATA: "Data paket tidak valid.",
   INVALID_FLASH_SALE_DATA: "Pengaturan Flash Sale tidak valid.",
+  BANK_CHANGED:
+    "Bank soal berubah sejak file diperiksa, jadi belum ada yang disimpan. Periksa file sekali lagi lalu simpan.",
   QUESTION_NOT_FOUND: "Soal tidak ditemukan.",
   QUESTION_IN_USE: "Soal sudah pernah dikerjakan peserta.",
   PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",
@@ -72,6 +74,7 @@ const PG_MESSAGES: Record<string, string> = {
   "23505": "Data yang sama sudah ada (nama atau slug harus unik).",
   "23503": "Data ini masih dipakai oleh data lain sehingga tidak bisa dihapus.",
   "23514": "Isian tidak memenuhi aturan format.",
+  "57014": "Proses terlalu lama sehingga dibatalkan. Tidak ada data yang berubah. Coba lagi.",
   "42501": "Anda tidak memiliki izin untuk tindakan ini.",
 };
 

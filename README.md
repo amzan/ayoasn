@@ -76,6 +76,7 @@ scripts/test-import.mts  Uji parser import Excel/CSV & template
 | Statistik | Pengguna, tryout selesai, tingkat kelulusan, tren 14 hari, rata-rata per paket, soal tersulit |
 | Bank Soal | Cari/filter, tambah & ubah soal (kunci TWK/TIU atau bobot TKP 1–5), unggah gambar, nonaktifkan/hapus |
 | Import | Unduh template `.xlsx`/`.csv` → unggah → pratinjau & daftar error per baris → simpan (semua atau tidak sama sekali), opsional langsung ke paket |
+| Unduh & Ganti Bank Soal | `/admin/import/bank`: unduh semua soal + nama paket (`.xlsx`) → revisi → unggah untuk mengganti isi paket. Satu transaksi, pratinjau berupa simulasi penuh di database, soal lama diperbarui lewat `id_soal`, stok kurang hanya ditandai |
 | Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak) |
 | Kategori / Sub-materi | CRUD pengelompokan paket dan materi soal |
 | Pengguna & Akses | Cari pengguna, aktivasi/cabut paket premium (dengan tanggal berakhir opsional), jadikan/cabut admin |

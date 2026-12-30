@@ -5,6 +5,16 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { EMBEDDED_IMAGE_PREFIX, ImportFileError, readImportFile, readSpreadsheet } from "../lib/admin/import-file.ts";
 import { buildCsvTemplate, buildXlsxTemplate } from "../lib/admin/import-template.ts";
+import {
+  type BankExport,
+  type BankQuestion,
+  buildBankWorkbook,
+  findDuplicateRows,
+  isBankFile,
+  MAX_BANK_ROWS,
+  packageLabels,
+  parseBankRecords,
+} from "../lib/admin/question-bank.ts";
 import { parseImportRecords, questionSchema } from "../lib/admin/question-input.ts";
 import { slugify } from "../lib/admin/slug.ts";
 
@@ -209,6 +219,113 @@ await test('xlsx: gambar "Place in Cell" (Excel 365, richData) terbaca', async (
   assert.equal(q.options[1].body, "");
   assert.equal(images.get(q.options[1].image_url!)?.ext, "jpg");
   assert.equal(images.size, 2);
+});
+
+console.log("\nBank soal: unduh → revisi → unggah");
+const P = [
+  { id: "10000000-0000-4000-8000-00000000000a", title: "Tryout SKD 1", slug: "tryout-skd-1" },
+  { id: "10000000-0000-4000-8000-00000000000b", title: "Tryout Kembar", slug: "kembar-a" },
+  { id: "10000000-0000-4000-8000-00000000000c", title: "tryout  kembar", slug: "kembar-b" },
+  { id: "10000000-0000-4000-8000-00000000000d", title: "TWK | TIU", slug: "twk-tiu" },
+];
+const qid = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const bankQ = (n: number, over: Partial<BankQuestion> = {}): BankQuestion => ({
+  id: qid(n),
+  package_ids: [P[0].id],
+  subtest: "TIU",
+  topic: "Numerik",
+  difficulty: "sulit",
+  is_active: true,
+  body: `Soal ${n}`,
+  image_url: null,
+  explanation: null,
+  options: ["1/2", "0,50", "007", "=1+1", "<b>&\"'"].map((body, i) => ({
+    label: "ABCDE"[i], body, image_url: null, is_correct: i === 2, weight: null,
+  })),
+  ...over,
+});
+const BANK: BankExport = {
+  exported_at: "2026-12-31T05:06:07.123456+00:00",
+  packages: P,
+  questions: [
+    bankQ(1, { package_ids: [P[0].id, P[1].id, P[3].id], body: "Baris satu\nBaris dua $\\frac{1}{2}$ 😀 é", explanation: "- a\n- b" }),
+    bankQ(2, {
+      subtest: "TKP", topic: null, is_active: false, package_ids: [], image_url: "https://x.test/a.png",
+      options: [3, 5, 1, 2].map((weight, i) => ({
+        label: "ABCD"[i], body: i === 1 ? "" : `o${i}`, image_url: i === 1 ? "https://x.test/b.png" : null, is_correct: false, weight,
+      })),
+    }),
+  ],
+};
+const readBank = async (buf: ArrayBuffer) => {
+  const file = await readImportFile(buf, "bank.xlsx", MAX_BANK_ROWS);
+  return { ...file, ...parseBankRecords(file.records, P) };
+};
+const editBank = async (edit: (s: ExcelJS.Worksheet, col: (k: string) => string) => void, bank = BANK) => {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(bufOf(await buildBankWorkbook(bank)));
+  const s = wb.getWorksheet("Soal")!;
+  const headers = (s.getRow(1).values as string[]).slice(1);
+  edit(s, (k) => s.getColumn(headers.indexOf(k) + 1).letter);
+  return readBank(await xlsxBuf(wb));
+};
+await test("isi file unduhan terbaca kembali persis sama (paket, id, simbol, baris baru, gambar)", async () => {
+  const res = await readBank(bufOf(await buildBankWorkbook(BANK)));
+  assert.deepEqual(res.errors, []);
+  assert.equal(res.exportedAt, BANK.exported_at);
+  assert.equal(isBankFile(res.records), true);
+  assert.deepEqual(
+    res.rows,
+    BANK.questions.map((q, i) => ({ ...q, row: i + 2 })),
+  );
+});
+await test("paket: nama ganda/ber-tanda | ditulis slug; nama tak dikenal & ambigu ditolak", async () => {
+  assert.deepEqual([...packageLabels(P).values()], ["Tryout SKD 1", "kembar-a", "kembar-b", "twk-tiu"]);
+  const res = await editBank((s, col) => {
+    s.getCell(`${col("paket")}2`).value = "TRYOUT  skd 1 | Paket Salah";
+    s.getCell(`${col("paket")}3`).value = "Tryout Kembar";
+  });
+  assert.match(res.errors[0].messages.join(), /"Paket Salah" tidak ditemukan/);
+  assert.match(res.errors[1].messages.join(), /kembar-a atau kembar-b/);
+});
+await test("id_soal ganda/rusak, status, kesulitan & sel tanggal ditolak per baris", async () => {
+  const bank = { ...BANK, questions: [1, 2, 3, 4, 5].map((n) => bankQ(n)) };
+  const res = await editBank((s, col) => {
+    s.getCell(`${col("id_soal")}3`).value = qid(1);
+    s.getCell(`${col("id_soal")}4`).value = "abc";
+    s.getCell(`${col("status")}5`).value = "libur";
+    s.getCell(`${col("kesulitan")}5`).value = "mudah";
+    s.getCell(`${col("opsi_a")}6`).value = new Date(Date.UTC(2026, 1, 1));
+    s.getCell(`${col("opsi_a")}6`).numFmt = "dd/mm/yyyy"; // seperti yang dilakukan Excel
+  }, bank);
+  const msg = Object.fromEntries(res.errors.map((e) => [e.row, e.messages.join(" ")]));
+  assert.deepEqual(Object.keys(msg), ["3", "4", "5", "6"]);
+  assert.match(msg[3], /sama dengan baris 2/);
+  assert.match(msg[4], /id_soal tidak valid/);
+  assert.match(msg[5], /sedang, sulit.*aktif atau nonaktif/);
+  assert.match(msg[6], /opsi_a berubah menjadi tanggal/);
+});
+await test("baris baru boleh tanpa id/kesulitan/status; salinan persis ditolak, kembar lama hanya dilaporkan", async () => {
+  const bank = { ...BANK, questions: [bankQ(1), bankQ(2, { body: "Soal 1" })] };
+  const res = await editBank((s, col) => {
+    for (const r of [4, 5]) {
+      for (const k of ["paket", "subtes", "soal", "opsi_a", "opsi_b", "opsi_c", "opsi_d", "opsi_e", "kunci"]) {
+        s.getCell(`${col(k)}${r}`).value = s.getCell(`${col(k)}2`).value;
+      }
+    }
+    s.getCell(`${col("soal")}5`).value = "Soal baru";
+  }, bank);
+  assert.deepEqual(res.errors, []);
+  const fresh = res.rows.find((r) => r.row === 5)!;
+  assert.deepEqual([fresh.id, fresh.difficulty, fresh.is_active], [null, null, null]);
+  const dup = findDuplicateRows(res.rows);
+  assert.deepEqual(dup.existing, [[2, 3]]);
+  assert.deepEqual(dup.errors.map((e) => e.row), [4]);
+});
+await test("template import biasa bukan file bank soal & ditolak karena tanpa kolom paket", async () => {
+  const { records } = await readImportFile(bufOf(await buildXlsxTemplate()), "t.xlsx");
+  assert.equal(isBankFile(records), false);
+  assert.deepEqual(parseBankRecords(records, P).missingColumns, ["paket"]);
 });
 
 console.log("\nValidasi per baris");

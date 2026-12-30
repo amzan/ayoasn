@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ImportForm } from "@/components/admin/ImportForm";
 import { buttonClass, Card, PageHeader } from "@/components/admin/ui";
 import { listPackagesBrief } from "@/lib/admin/queries";
@@ -13,7 +14,15 @@ export default async function ImportPage() {
 
   return (
     <>
-      <PageHeader title="Import Soal" description="Tambahkan banyak soal sekaligus dari Excel (.xlsx) atau CSV." />
+      <PageHeader
+        title="Import Soal"
+        description="Tambahkan banyak soal sekaligus dari Excel (.xlsx) atau CSV."
+        actions={
+          <Link href="/admin/import/bank" className={buttonClass.secondary}>
+            Unduh & ganti bank soal
+          </Link>
+        }
+      />
 
       <Card className="mb-6">
         <h2 className="font-semibold">1. Unduh template</h2>

@@ -36,7 +36,12 @@ export interface ImportFile {
   records: SheetRecord[];
   /** Kunci = token yang tertulis di sel (EMBEDDED_IMAGE_PREFIX + id). */
   images: Map<string, EmbeddedImage>;
+  /** Isi sheet INFO_SHEET sel B1: waktu bank soal diunduh. Null bila bukan file unduhan bank soal. */
+  exportedAt: string | null;
 }
+
+/** Sheet penanda waktu unduh pada file bank soal (lihat question-bank.ts). */
+export const INFO_SHEET = "Info";
 
 export function detectFormat(filename: string): "xlsx" | "csv" | null {
   const name = filename.toLowerCase();
@@ -45,7 +50,11 @@ export function detectFormat(filename: string): "xlsx" | "csv" | null {
   return null;
 }
 
-export async function readImportFile(data: ArrayBuffer, filename: string): Promise<ImportFile> {
+export async function readImportFile(
+  data: ArrayBuffer,
+  filename: string,
+  maxRows: number = MAX_IMPORT_ROWS,
+): Promise<ImportFile> {
   const format = detectFormat(filename);
   if (!format) throw new ImportFileError("Format file harus .xlsx atau .csv.");
   if (data.byteLength === 0) throw new ImportFileError("File kosong.");
@@ -54,10 +63,10 @@ export async function readImportFile(data: ArrayBuffer, filename: string): Promi
     throw new ImportFileError("Ukuran file Excel maksimal 20 MB (termasuk gambar).");
   }
 
-  const file = format === "xlsx" ? await readXlsx(data) : { records: readCsv(data), images: new Map() };
+  const file = format === "xlsx" ? await readXlsx(data) : { records: readCsv(data), images: new Map(), exportedAt: null };
   if (file.records.length === 0) throw new ImportFileError("Tidak ada baris data di bawah header.");
-  if (file.records.length > MAX_IMPORT_ROWS) {
-    throw new ImportFileError(`Maksimal ${MAX_IMPORT_ROWS.toLocaleString("id-ID")} soal per sekali impor.`);
+  if (file.records.length > maxRows) {
+    throw new ImportFileError(`Maksimal ${maxRows.toLocaleString("id-ID")} soal per sekali impor.`);
   }
   return file;
 }
@@ -153,7 +162,9 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
   }
 
   const records = [...byRow.values()].sort((a, b) => a.row - b.row);
-  return { records, images };
+  const infoCell = workbook.getWorksheet(INFO_SHEET)?.getCell("B1");
+  const exportedAt = infoCell ? cellText(infoCell).trim() : "";
+  return { records, images, exportedAt: Number.isNaN(Date.parse(exportedAt)) ? null : exportedAt };
 }
 
 /**

@@ -88,3 +88,39 @@ export interface ImportCommitResult {
   topics_created: number;
   images?: number;
 }
+
+/** Laporan RPC admin_replace_question_bank. */
+export interface BankReport {
+  total: number;
+  inserted: number;
+  updated: number;
+  unchanged: number;
+  topics_created: number;
+  attached: number;
+  detached: number;
+  /** archived + deleted */
+  removed: number;
+  /** Pernah dikerjakan peserta: dinonaktifkan. */
+  archived: number;
+  deleted: number;
+  /** Soal yang diubah/dibuat di web setelah file diunduh dan akan tertimpa. */
+  stale: number;
+  /** Soal yang diubah dan pernah dikerjakan peserta. */
+  history_changed: number;
+  active_attempts: number;
+  packages: { id: string; title: string; is_published: boolean; before: number; after: number; sections: SectionStatus[] }[];
+  /** Judul paket yang tidak disebut di file. */
+  untouched: string[];
+}
+
+export interface BankPreview {
+  total: number;
+  errors: { row: number; messages: string[] }[];
+  errorCount: number;
+  /** Pasangan nomor baris soal kembar yang sudah ada di bank soal. */
+  duplicates: [number, number][];
+  images: number;
+  exportedAt: string | null;
+  /** null bila masih ada baris yang salah. */
+  report: BankReport | null;
+}

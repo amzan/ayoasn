@@ -112,6 +112,9 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
         description={`${total.toLocaleString("id-ID")} soal sesuai filter.`}
         actions={
           <>
+            <Link href="/admin/import/bank" className={buttonClass.secondary}>
+              Unduh & ganti massal
+            </Link>
             <Link href="/admin/import" className={buttonClass.secondary}>
               Import Excel/CSV
             </Link>

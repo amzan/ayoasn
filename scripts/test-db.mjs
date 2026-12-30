@@ -1054,29 +1054,32 @@ await test("claim_referral (Google): hanya akun baru, sekali, bukan diri sendiri
 });
 const commissionsOf = async (id) =>
   (await db.query(`select amount, rate from public.affiliate_commissions where affiliate_id = $1 order by created_at`, [id])).rows;
-await test("komisi 20% hanya dari pembelian bundel, sekali per order; persen baru berlaku ke depan", async () => {
+await test("komisi 20% dari setiap transaksi (satuan & bundel) tanpa batas waktu, sekali per order; persen baru berlaku ke depan", async () => {
   const o1 = await rpc(N1, "create_order", { p_bundle_id: BUNDLE });
   await fulfill(o1.id, 49000);
   await fulfill(o1.id, 49000);
   assert.deepEqual((await commissionsOf(U1)).map((c) => c.amount), [9800]);
   const o2 = await rpc(N3, "create_order", { p_package_id: FOR_SALE });
   await fulfill(o2.id, 25000);
-  assert.equal((await commissionsOf(U1)).length, 1, "paket satuan tidak berkomisi");
+  assert.deepEqual((await commissionsOf(U1)).map((c) => c.amount), [9800, 5000], "paket satuan ikut berkomisi");
   await expectError(rpc(U1, "admin_save_affiliate_settings", { p_rate: 50, p_min_payout: 0 }), /FORBIDDEN/);
   await rpc(ADMIN, "admin_save_affiliate_settings", { p_rate: 10, p_min_payout: 50000 });
+  await db.query(`update public.profiles set created_at = now() - interval '5 years' where id = $1`, [N3]);
   const o3 = await rpc(N3, "create_order", { p_bundle_id: BUNDLE });
   await fulfill(o3.id, 49000);
-  assert.deepEqual((await commissionsOf(U1)).map((c) => c.amount), [9800, 4900]);
+  assert.deepEqual((await commissionsOf(U1)).map((c) => c.amount), [9800, 5000, 4900], "transaksi berikutnya dari akun lama tetap berkomisi");
   const o4 = await rpc(N2, "create_order", { p_bundle_id: BUNDLE });
   await fulfill(o4.id, 49000);
-  assert.equal((await db.query(`select count(*)::int as n from public.affiliate_commissions`)).rows[0].n, 2, "tanpa perujuk");
+  assert.equal((await db.query(`select count(*)::int as n from public.affiliate_commissions`)).rows[0].n, 3, "tanpa perujuk");
   const s = await rpc(U1, "affiliate_summary");
-  assert.equal(s.balance, 14700);
+  assert.equal(s.balance, 19700);
   assert.equal(Number(s.referrals), 2);
+  assert.equal(Number(s.buyers), 2, "pembeli dihitung per orang");
+  assert.equal(Number(s.transactions), 3);
   assert.equal(Number(s.rate), 10);
 });
 await test("rekening pencairan: tervalidasi, privat (admin pun tidak bisa membaca), wajib sebelum mengajukan", async () => {
-  await expectError(rpc(U1, "request_payout", { p_amount: 14700 }), /PAYOUT_ACCOUNT_REQUIRED/);
+  await expectError(rpc(U1, "request_payout", { p_amount: 19700 }), /PAYOUT_ACCOUNT_REQUIRED/);
   const acc = (o) => ({ p_method: "bank", p_provider: "BCA", p_account_number: "123 456 7890", p_account_name: "Budi", ...o });
   await expectError(rpc(U1, "save_payout_account", acc({ p_account_number: "12" })), /INVALID_PAYOUT_ACCOUNT/);
   await expectError(rpc(U1, "save_payout_account", acc({ p_method: "ewallet", p_account_number: "12345678" })), /INVALID_PAYOUT_ACCOUNT/);
@@ -1097,7 +1100,7 @@ await test("rekening pencairan: tervalidasi, privat (admin pun tidak bisa membac
   );
 });
 await test("pencairan: minimal, maks saldo, satu menunggu; tolak mengembalikan saldo; hanya admin memproses", async () => {
-  await expectError(rpc(U1, "request_payout", { p_amount: 14700 }), /PAYOUT_MIN/);
+  await expectError(rpc(U1, "request_payout", { p_amount: 19700 }), /PAYOUT_MIN/);
   await rpc(ADMIN, "admin_save_affiliate_settings", { p_rate: 20, p_min_payout: 10000 });
   await expectError(rpc(U1, "request_payout", { p_amount: 20000 }), /PAYOUT_BALANCE/);
   const id = await rpc(U1, "request_payout", { p_amount: 10000 });
@@ -1108,16 +1111,16 @@ await test("pencairan: minimal, maks saldo, satu menunggu; tolak mengembalikan s
     ["bank", "BCA", "1234567890", "Budi"],
     "admin melihat salinan rekening di pengajuan",
   );
-  assert.equal((await rpc(U1, "affiliate_summary")).balance, 4700);
+  assert.equal((await rpc(U1, "affiliate_summary")).balance, 9700);
   await expectError(rpc(U1, "admin_process_payout", { p_payout_id: id, p_status: "paid" }), /FORBIDDEN/);
   await rpc(ADMIN, "admin_process_payout", { p_payout_id: id, p_status: "rejected", p_note: "rekening salah" });
   await expectError(rpc(ADMIN, "admin_process_payout", { p_payout_id: id, p_status: "paid" }), /PAYOUT_NOT_PENDING/);
-  assert.equal((await rpc(U1, "affiliate_summary")).balance, 14700);
-  const id2 = await rpc(U1, "request_payout", { p_amount: 14700 });
+  assert.equal((await rpc(U1, "affiliate_summary")).balance, 19700);
+  const id2 = await rpc(U1, "request_payout", { p_amount: 19700 });
   await rpc(ADMIN, "admin_process_payout", { p_payout_id: id2, p_status: "paid", p_note: "TRF-1" });
   const s = await rpc(U1, "affiliate_summary");
   assert.equal(s.balance, 0);
-  assert.equal(s.paid_total, 14700);
+  assert.equal(s.paid_total, 19700);
   await expectError(rpc(ADMIN, "admin_record_payout", { p_affiliate_id: U1, p_amount: 1 }), /does not exist/);
   const { rows } = await asUser(U2, (tx) => tx.query(`select id from public.affiliate_payouts`));
   assert.equal(rows.length, 0, "pencairan orang lain terlihat");
@@ -1142,8 +1145,9 @@ await test("marketing kit: hanya admin yang mengubah, wajib https, kosong = null
 await test("admin_list_affiliates & admin_list_payouts: hanya admin", async () => {
   const a = await rpc(ADMIN, "admin_list_affiliates");
   const u1 = a.affiliates.find((x) => x.id === U1);
-  assert.equal(u1.commission_total, 14700);
+  assert.equal(u1.commission_total, 19700);
   assert.equal(u1.balance, 0);
+  assert.deepEqual([u1.buyers, u1.transactions], [2, 3]);
   assert.equal(u1.email, "budi@example.test");
   const p = await rpc(ADMIN, "admin_list_payouts", { p_status: "rejected" });
   assert.equal(p.total, 1);

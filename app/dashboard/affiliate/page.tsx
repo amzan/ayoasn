@@ -21,6 +21,7 @@ interface AffiliateSummary {
   min_payout: number;
   referrals: number;
   buyers: number;
+  transactions: number;
   commission_total: number;
   paid_total: number;
   pending_total: number;
@@ -99,8 +100,8 @@ async function AffiliateContent() {
         </Link>
         <h1 className="mt-1 text-2xl font-bold">Program Affiliate</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Bagikan tautanmu. Setiap teman yang mendaftar lewat tautan itu lalu membeli Paket TryOut atau Paket Hemat memberimu komisi{" "}
-          <strong>{Number(s.rate)}%</strong> dari harga paket.
+          Bagikan tautanmu. Setiap kali teman yang mendaftar lewat tautan itu membeli paket apa pun, kamu mendapat komisi{" "}
+          <strong>{Number(s.rate)}%</strong> dari nominal yang dibayar. Berlaku untuk semua transaksinya, tanpa batas waktu.
         </p>
       </div>
 
@@ -173,10 +174,11 @@ async function AffiliateContent() {
         </Card>
       )}
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
           { k: "Pendaftar", v: Number(s.referrals).toLocaleString("id-ID") },
           { k: "Pembeli", v: Number(s.buyers).toLocaleString("id-ID") },
+          { k: "Transaksi", v: Number(s.transactions ?? 0).toLocaleString("id-ID") },
           { k: "Total komisi", v: rupiah(s.commission_total) },
           { k: "Saldo bisa dicairkan", v: rupiah(s.balance) },
         ].map((x) => (

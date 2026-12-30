@@ -18,6 +18,7 @@ interface Affiliate {
   code: string;
   referrals: number;
   buyers: number;
+  transactions: number;
   commission_total: number;
   paid_total: number;
   pending_total: number;
@@ -78,7 +79,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
     <>
       <PageHeader
         title="Affiliate"
-        description="Komisi dari pembelian Paket TryOut dan Paket Hemat oleh pengguna yang mendaftar lewat tautan affiliate. Pencairan hanya lewat pengajuan affiliator, ditransfer di luar sistem lalu ditandai di sini."
+        description="Komisi dari setiap transaksi pengguna yang mendaftar lewat tautan affiliate, tanpa batas waktu. Pencairan hanya lewat pengajuan affiliator, ditransfer di luar sistem lalu ditandai di sini."
       />
 
       <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -98,7 +99,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
       <Card className="mb-6">
         <h2 className="mb-3 font-semibold">Pengaturan</h2>
         <ActionForm action={saveAffiliateSettings} className="flex flex-wrap items-end gap-3">
-          <Field label="Komisi (%)" htmlFor="rate" hint="Dari harga Paket TryOut atau Paket Hemat. Berlaku untuk pembelian berikutnya.">
+          <Field label="Komisi (%)" htmlFor="rate" hint="Dari nominal yang dibayar, untuk semua paket. Berlaku untuk pembelian berikutnya.">
             <input
               id="rate"
               name="rate"
@@ -204,7 +205,7 @@ export default async function AffiliateAdminPage({ searchParams }: PageProps<"/a
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{a.full_name || "(tanpa nama)"}</p>
                     <p className="truncate text-xs text-slate-500">
-                      {a.email} · kode {a.code} · {a.referrals} pendaftar · {a.buyers} pembeli
+                      {a.email} · kode {a.code} · {a.referrals} pendaftar · {a.buyers} pembeli · {a.transactions ?? 0} transaksi
                     </p>
                   </div>
                   <div className="text-right text-xs text-slate-500">

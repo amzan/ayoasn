@@ -6,6 +6,7 @@ import { type Activity, ActivityToast } from "@/components/ActivityToast";
 import { AutoSlider } from "@/components/AutoSlider";
 import { FlashSaleBanner } from "@/components/FlashSaleBanner";
 import { FreeEbookSection } from "@/components/FreeEbookSection";
+import { GameAdStrip } from "@/components/GameAdStrip";
 import { GameBanner } from "@/components/GameBanner";
 import { HeroSlideshow } from "@/components/HeroSlideshow";
 import { IndonesiaDotMap } from "@/components/IndonesiaDotMap";
@@ -125,6 +126,8 @@ export default function HomePage() {
             </Parallax>
           </div>
         </section>
+
+        <GameAdStrip />
 
         <Suspense fallback={null}>
           <TryoutAkbarBar />

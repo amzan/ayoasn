@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ShareButton } from "@/components/ShareButton";
+import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { breadcrumb, JsonLd } from "@/components/JsonLd";
@@ -10,6 +11,7 @@ import { DIFFICULTY_LABEL } from "@/lib/admin/package-input";
 import { getSessionUser } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
 import { messageForCode } from "@/lib/errors";
+import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { getBundle, rupiah } from "@/lib/payments";
 import { getPublishedPackage, packageSummary, type PublicPackage, totalQuestions } from "@/lib/public-packages";
 import { pageMeta } from "@/lib/seo";
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/tryout/[slug]">):
   const { slug } = await params;
   const p = await getPublishedPackage(slug);
   if (!p) notFound(); // status 404 untuk mesin pencari
-  const label = p.is_premium ? (p.price ? `Premium ${rupiah(p.price)}` : "Premium") : "Gratis";
+  const label = p.is_premium ? "Premium" : "Gratis"; // tanpa harga: judul ikut tampil di pratinjau tautan, harga bisa berubah
   const title = p.title.toLowerCase().includes(label.toLowerCase()) ? p.title : `${p.title} (${label})`;
   return pageMeta(`/tryout/${p.slug}`, title, p.description || packageSummary(p));
 }
@@ -53,7 +55,6 @@ async function Detail({
   const p = await getPublishedPackage(slug);
   if (!p) notFound();
   const url = `${SITE_URL}/tryout/${p.slug}`;
-  const price = p.is_premium ? (p.price ?? null) : 0;
 
   return (
     <>
@@ -64,27 +65,9 @@ async function Detail({
           { name: p.title, url },
         ])}
       />
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: p.title,
-          description: p.description || packageSummary(p),
-          url,
-          image: `${SITE_URL}/opengraph-image.jpg`,
-          brand: { "@type": "Brand", name: "AyoASN" },
-          category: "Tryout SKD CPNS",
-          ...(price !== null && {
-            offers: {
-              "@type": "Offer",
-              price,
-              priceCurrency: "IDR",
-              availability: "https://schema.org/InStock",
-              url,
-            },
-          }),
-        }}
-      />
+      <Suspense fallback={null}>
+        <ProductJsonLd pkg={p} url={url} />
+      </Suspense>
 
       <section className="bg-linear-to-br from-brand-950 via-brand-700 to-brand-400 text-white">
         <div className="mx-auto max-w-4xl px-4 py-10 sm:py-14">
@@ -99,7 +82,7 @@ async function Detail({
           </nav>
           <p className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
             <span className={`rounded-full px-3 py-1 ${p.is_premium ? "bg-accent-400 text-brand-900" : "bg-emerald-400 text-emerald-950"}`}>
-              {p.is_premium ? (p.price ? `Premium · ${rupiah(p.price)}` : "Premium") : "Gratis"}
+              {p.is_premium ? "Premium" : "Gratis"}
             </span>
             {p.category && <span className="rounded-full bg-white/15 px-3 py-1">{p.category.name}</span>}
           </p>
@@ -183,7 +166,13 @@ async function Detail({
         <aside className="md:sticky md:top-20 md:self-start">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-sm text-slate-500">Harga</p>
-            <p className="text-2xl font-extrabold">{p.is_premium ? (p.price ? rupiah(p.price) : "Premium") : "Gratis"}</p>
+            {p.is_premium && p.price ? (
+              <Suspense fallback={<div className="h-8 w-28 animate-pulse rounded-lg bg-slate-100" />}>
+                <SalePrice price={p.price} />
+              </Suspense>
+            ) : (
+              <p className="text-2xl font-extrabold">{p.is_premium ? "Premium" : "Gratis"}</p>
+            )}
             <Suspense fallback={<div className="mt-4 h-10 animate-pulse rounded-lg bg-slate-100" />}>
               <Actions pkg={p} searchParams={searchParams} />
             </Suspense>
@@ -194,10 +183,65 @@ async function Detail({
   );
 }
 
+/** Flash Sale yang berjalan saat permintaan ini. io(): bergantung jam, jadi tidak ikut di-prerender. */
+async function currentFlashSale() {
+  await io();
+  return resolveActiveFlashSale(await getFlashSaleSettings());
+}
+
+/** Harga yang akan ditagih; saat Flash Sale, harga normal dicoret. */
+async function SalePrice({ price }: { price: number }) {
+  const flash = await currentFlashSale();
+  const finalPrice = flash ? applyFlashSale(price, flash.discountPercent) : price;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <p className="text-2xl font-extrabold">{rupiah(finalPrice)}</p>
+      {flash && finalPrice < price && (
+        <>
+          <s className="text-sm text-slate-400">{rupiah(price)}</s>
+          <span className="rounded-full bg-accent-400 px-2 py-0.5 text-[11px] font-extrabold text-brand-950">
+            -{flash.discountPercent}%
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Data produk untuk mesin pencari, dengan harga yang sama seperti di halaman. */
+async function ProductJsonLd({ pkg: p, url }: { pkg: PublicPackage; url: string }) {
+  const flash = await currentFlashSale();
+  const base = p.is_premium ? (p.price ?? null) : 0;
+  const price = base && flash ? applyFlashSale(base, flash.discountPercent) : base;
+  return (
+    <JsonLd
+      data={{
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: p.title,
+        description: p.description || packageSummary(p),
+        url,
+        image: `${SITE_URL}/opengraph-image.jpg`,
+        brand: { "@type": "Brand", name: "AyoASN" },
+        category: "Tryout SKD CPNS",
+        ...(price !== null && {
+          offers: {
+            "@type": "Offer",
+            price,
+            priceCurrency: "IDR",
+            availability: "https://schema.org/InStock",
+            url,
+          },
+        }),
+      }}
+    />
+  );
+}
+
 /** Tombol sesuai status peserta: mulai (gratis/sudah punya) atau beli. */
 async function Actions({ pkg, searchParams }: { pkg: PublicPackage; searchParams: PageProps<"/tryout/[slug]">["searchParams"] }) {
   const [{ error }, user, supabase] = await Promise.all([searchParams, getSessionUser(), createClient()]);
-  const [owned, bundle] = await Promise.all([
+  const [owned, bundle, flash] = await Promise.all([
     user && pkg.is_premium && user.role !== "admin"
       ? supabase
           .from("package_access")
@@ -209,7 +253,9 @@ async function Actions({ pkg, searchParams }: { pkg: PublicPackage; searchParams
           .then((r) => Boolean(r.data))
       : Promise.resolve(false),
     getBundle(supabase),
+    currentFlashSale(),
   ]);
+  const sale = (n: number) => rupiah(flash ? applyFlashSale(n, flash.discountPercent) : n);
   const canStart = !pkg.is_premium || user?.role === "admin" || owned;
   const inBundle = bundle?.packageIds.has(pkg.id) ?? false;
   const back = `/tryout/${pkg.slug}`;
@@ -232,7 +278,7 @@ async function Actions({ pkg, searchParams }: { pkg: PublicPackage; searchParams
           {pkg.price ? (
             <form action={buyPackage.bind(null, pkg.id)}>
               <button type="submit" className="w-full rounded-lg bg-accent-400 py-2.5 font-bold text-brand-900 hover:bg-accent-300">
-                Beli {rupiah(pkg.price)}
+                Beli {sale(pkg.price)}
               </button>
             </form>
           ) : null}
@@ -244,7 +290,7 @@ async function Actions({ pkg, searchParams }: { pkg: PublicPackage; searchParams
                   pkg.price ? "border border-brand-600 text-brand-700 hover:bg-brand-50" : "bg-accent-400 text-brand-900 hover:bg-accent-300"
                 }`}
               >
-                {pkg.price ? "Atau" : "Buka dengan"} {bundle.title} {rupiah(bundle.price)}
+                {pkg.price ? "Atau" : "Buka dengan"} {bundle.title} {sale(bundle.price)}
               </button>
             </form>
           ) : null}

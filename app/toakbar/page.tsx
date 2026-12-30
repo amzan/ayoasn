@@ -170,7 +170,7 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
         />
       </div>
 
-      <ToAkbarCountdown phase={ev.phase} startsAt={ev.starts_at} endsAt={ev.ends_at} />
+      <ToAkbarCountdown phase={ev.phase} startsAt={ev.starts_at} endsAt={ev.ends_at} nowMs={new Date().getTime()} />
 
       {error && (
         <p role="alert" className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

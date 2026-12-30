@@ -10,8 +10,8 @@ interface TimeLeft {
   seconds: number;
 }
 
-function calcLeft(targetMs: number): TimeLeft | null {
-  const diff = targetMs - Date.now();
+function calcLeft(targetMs: number, nowMs: number): TimeLeft | null {
+  const diff = targetMs - nowMs;
   if (diff <= 0) return null;
   const total = Math.floor(diff / 1000);
   return {
@@ -29,21 +29,24 @@ export function ToAkbarCountdown({
   phase,
   startsAt,
   endsAt,
+  nowMs,
 }: {
   phase: "upcoming" | "open" | "ended";
   startsAt: string;
   endsAt: string;
+  /** Waktu server saat render, agar tampilan awal di browser sama dengan HTML dari server. */
+  nowMs: number;
 }) {
   const router = useRouter();
   const targetMs = phase === "upcoming" ? new Date(startsAt).getTime() : new Date(endsAt).getTime();
-  const [left, setLeft] = useState<TimeLeft | null>(() => (phase === "ended" ? null : calcLeft(targetMs)));
+  const [left, setLeft] = useState<TimeLeft | null>(() => (phase === "ended" ? null : calcLeft(targetMs, nowMs)));
   const refreshedRef = useRef(false);
 
   useEffect(() => {
     if (phase === "ended") return;
     refreshedRef.current = false;
     const tick = () => {
-      const next = calcLeft(targetMs);
+      const next = calcLeft(targetMs, Date.now());
       setLeft(next);
       if (!next && !refreshedRef.current) {
         refreshedRef.current = true;

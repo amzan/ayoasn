@@ -210,7 +210,7 @@ Gagal → muncul peringatan. Catatan: `%LOCALAPPDATA%\AyoASN\backup.log`. Di Dri
 
 - Jalankan rutin (mis. tiap hari) dan **salin `backups/` ke tempat yang tidak selalu tersambung** (flashdisk,
   cloud lain). Tanpa kata sandinya, file `.enc` tidak bisa dibuka siapa pun, termasuk Anda.
-- Memulihkan: terapkan migrasi ke project baru (`npx supabase db push`), jalankan file `.sql` hasil `restore`
+- Memulihkan: terapkan migrasi ke project baru (`npx supabase db push --remote`), jalankan file `.sql` hasil `restore`
   dengan `psql`, lalu unggah isi `backups/gambar/` ke bucket `question-images`. File `.sql` berisi data pribadi
   tanpa enkripsi: hapus setelah selesai. Bila alamat project berubah, URL gambar soal perlu disesuaikan.
 
@@ -280,7 +280,7 @@ paling banyak satu pengecekan per 40 detik (`lib/webhook-queue.ts`) agar banjir 
    membuat pembayaran).
 3. *Integration → Webhook*: isi URL `https://ayoasn.com/api/mayar/webhook`.
 4. Supabase *Project Settings → API Keys → Secret key* → `SUPABASE_SECRET_KEY`.
-5. Jalankan migrasi (`npx supabase db push`), isi kedua variabel di server (Helipod: *Variables*; cPanel:
+5. Jalankan migrasi (`npx supabase db push --remote`), isi kedua variabel di server (Helipod: *Variables*; cPanel:
    `~/ayoasn/.env.production`), lalu deploy ulang.
 
 Uji dulu di sandbox: akun & kunci dari [web.mayar.io](https://web.mayar.io), `MAYAR_API_URL=https://api.mayar.io/hl/v2`,

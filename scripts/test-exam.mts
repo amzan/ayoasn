@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createAnswerSync, type Answer, type SendResult } from "../lib/exam/answer-sync.ts";
 import { evaluate, levelOf } from "../lib/exam/evaluation.ts";
+import { buildPreview, type PreviewRow } from "../lib/exam/preview.ts";
 import { splitMath } from "../lib/exam/rich-text.ts";
 import type { ReviewQuestion, SectionResult } from "../lib/exam/types.ts";
 
@@ -169,5 +170,32 @@ console.log("  ✓ splitMath");
   assert.ok(ev2.insights[0].title.startsWith("Sebagian besar soal belum dijawab"));
   assert.ok(!ev2.insights.some((x) => x.title.startsWith("Waktu habis")));
   console.log("  ✓ evaluasi sesi yang sebagian besar kosong");
+}
+// Pratinjau admin: urutan & jumlah soal sama dengan start_attempt, soal nonaktif dilewati, kunci tidak ikut
+{
+  const row = (id: string, subtest: "TWK" | "TIU" | "TKP", position: number, is_active = true) => ({
+    position,
+    question: {
+      id, subtest, is_active, body: id, image_url: null, created_at: "2026-12-01",
+      options: ["B", "A"].map((label) => ({ id: id + label, label, body: label, image_url: null, is_correct: true })),
+    },
+  }) as PreviewRow;
+  const { payload, notes } = buildPreview(
+    {
+      id: "p", slug: "p", title: "P", duration_minutes: 100,
+      sections: [
+        { subtest: "TIU", sort_order: 2, question_count: 1 },
+        { subtest: "TWK", sort_order: 1, question_count: 2 },
+        { subtest: "TKP", sort_order: 3, question_count: 2 },
+      ],
+    },
+    [row("t2", "TIU", 5), row("w2", "TWK", 3), row("w0", "TWK", 1, false), row("w1", "TWK", 2), row("t1", "TIU", 4)],
+  );
+  assert.deepEqual(payload.questions.map((q) => [q.no, q.id]), [[1, "w1"], [2, "w2"], [3, "t1"]]);
+  assert.deepEqual(payload.sections.map((s) => [s.subtest, s.count, s.start]), [["TWK", 2, 1], ["TIU", 1, 3]]);
+  assert.deepEqual(payload.questions[0].options.map((o) => o.label), ["A", "B"]);
+  assert.ok(!JSON.stringify(payload).includes("is_correct"));
+  assert.deepEqual(notes, ["1 soal cadangan TIU tidak ditampilkan.", "TKP kurang 2 soal."]);
+  console.log("  ✓ pratinjau paket untuk admin");
 }
 console.log("\nSemua uji klien ujian lulus.");

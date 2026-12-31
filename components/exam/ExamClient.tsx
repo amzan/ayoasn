@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAnswerSync, type Answer, type SyncState } from "@/lib/exam/answer-sync";
@@ -25,11 +26,14 @@ export function ExamClient({
   payload,
   rendered,
   practice = false,
+  preview,
 }: {
   payload: ExamPayload;
   rendered: RenderedQuestion[];
   /** Latihan Materi: tanpa timer & tanpa lock-down. */
   practice?: boolean;
+  /** Pratinjau admin: timer diam, tanpa lock-down, dan tidak ada yang dikirim ke server. */
+  preview?: { notes: string[]; exitHref: string };
 }) {
   const router = useRouter();
   const { attempt, questions } = payload;
@@ -40,13 +44,14 @@ export function ExamClient({
     Object.fromEntries(questions.map((q) => [q.id, { optionId: q.answer, doubtful: q.doubtful }])),
   );
   const [sync, setSync] = useState<SyncState>({ pending: 0, failed: false, closed: false });
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const isPreview = Boolean(preview);
+  const [remaining, setRemaining] = useState<number | null>(preview ? (attempt.duration_minutes ?? 0) * 60_000 : null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const finishing = useRef(false);
-  const lock = useLockdown(attempt.id, !practice);
+  const lock = useLockdown(attempt.id, !practice && !isPreview);
 
   // Selisih jam server - jam perangkat; waktu tersisa selalu dihitung dari jam server.
   const offset = useRef(0);
@@ -58,6 +63,7 @@ export function ExamClient({
   // Dibuat di effect (bukan saat render) karena pengirimnya memakai ref jam server.
   const syncer = useRef<ReturnType<typeof createAnswerSync> | null>(null);
   useEffect(() => {
+    if (isPreview) return;
     syncer.current = createAnswerSync(async (questionId, a) => {
       const { data, error } = await supabase.rpc("save_answer", {
         p_attempt_id: attempt.id,
@@ -71,7 +77,7 @@ export function ExamClient({
       offset.current = Date.parse(res.server_now) - Date.now();
       return res.ok ? "ok" : "closed";
     }, setSync);
-  }, [supabase, attempt.id]);
+  }, [supabase, attempt.id, isPreview]);
   const pending = () => syncer.current?.pending() ?? 0;
 
   const finish = useCallback(
@@ -102,6 +108,7 @@ export function ExamClient({
 
   // Hitung mundur + kirim otomatis saat waktu habis.
   useEffect(() => {
+    if (isPreview) return;
     const deadline = Date.parse(attempt.deadline_at!);
     const tick = () => {
       const left = deadline - (Date.now() + offset.current);
@@ -111,7 +118,7 @@ export function ExamClient({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [attempt.deadline_at, finish]);
+  }, [attempt.deadline_at, finish, isPreview]);
 
   // Server menutup ujian (waktu habis dihitung server) → ke halaman hasil.
   useEffect(() => {
@@ -158,13 +165,15 @@ export function ExamClient({
 
   const answered = questions.filter((x) => answers[x.id].optionId).length;
   const doubtful = questions.filter((x) => answers[x.id].doubtful).length;
-  const low = remaining !== null && remaining < 5 * 60 * 1000;
+  const low = !preview && remaining !== null && remaining < 5 * 60 * 1000;
 
-  const saveLabel = sync.failed
-    ? "Gagal menyimpan — mencoba lagi…"
-    : sync.pending > 0
-      ? "Menyimpan…"
-      : "Semua jawaban tersimpan";
+  const saveLabel = preview
+    ? ["Pratinjau admin: jawaban tidak disimpan.", ...preview.notes].join(" ")
+    : sync.failed
+      ? "Gagal menyimpan — mencoba lagi…"
+      : sync.pending > 0
+        ? "Menyimpan…"
+        : "Semua jawaban tersimpan";
 
   return (
     <div className="flex min-h-dvh flex-col bg-slate-100">
@@ -180,12 +189,21 @@ export function ExamClient({
               Lock-down{lock.violations > 0 && <span className="rounded bg-red-500 px-1">{lock.violations}</span>}
             </span>
           )}
+          {preview && (
+            <>
+              <span className="hidden rounded-lg bg-accent-400 px-2 py-1 text-xs font-semibold text-slate-900 sm:inline">Pratinjau</span>
+              <Link href={preview.exitHref} className="rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium">
+                Keluar
+              </Link>
+            </>
+          )}
           {practice ? (
             <span className="rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold">Latihan · tanpa timer</span>
           ) : (
             <div
               role="timer"
-              aria-label="Sisa waktu"
+              aria-label={preview ? "Durasi ujian" : "Sisa waktu"}
+              title={preview ? "Timer tidak berjalan di pratinjau" : undefined}
               className={`rounded-lg px-3 py-1 font-mono text-2xl font-bold tabular-nums ${
                 low ? "animate-pulse bg-red-500" : "bg-white/15"
               }`}
@@ -444,7 +462,7 @@ export function ExamClient({
         className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl p-6 shadow-xl backdrop:bg-slate-900/50"
       >
         <h2 id="judul-selesai" className="text-lg font-bold">
-          Selesaikan ujian?
+          {preview ? "Tutup pratinjau?" : "Selesaikan ujian?"}
         </h2>
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-lg bg-emerald-50 p-2">
@@ -460,7 +478,9 @@ export function ExamClient({
             <dd className="text-xl font-bold tabular-nums">{questions.length - answered}</dd>
           </div>
         </dl>
-        <p className="mt-4 text-sm text-slate-600">Setelah selesai, jawaban tidak bisa diubah lagi.</p>
+        <p className="mt-4 text-sm text-slate-600">
+          {preview ? "Jawaban di pratinjau tidak disimpan dan tidak dinilai." : "Setelah selesai, jawaban tidak bisa diubah lagi."}
+        </p>
         {submitError && (
           <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {submitError}
@@ -477,11 +497,11 @@ export function ExamClient({
           </button>
           <button
             type="button"
-            onClick={() => void finish(false)}
+            onClick={() => (preview ? router.push(preview.exitHref) : void finish(false))}
             disabled={submitting}
             className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {submitting ? "Mengirim…" : "Ya, selesai"}
+            {submitting ? "Mengirim…" : preview ? "Ya, tutup" : "Ya, selesai"}
           </button>
         </div>
       </dialog>

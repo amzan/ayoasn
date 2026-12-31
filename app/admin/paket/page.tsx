@@ -70,6 +70,9 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <Link href={`/ujian/pratinjau/${p.id}`} className={buttonClass.secondary}>
+                    Pratinjau
+                  </Link>
                   <Link href={`/admin/paket/${p.id}/soal`} className={buttonClass.secondary}>
                     Atur soal
                   </Link>

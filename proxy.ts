@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_URL } from "@/lib/env";
 import { loginRedirect } from "@/lib/login-redirect";
+import { maintenanceEnd, maintenanceResponse } from "@/lib/maintenance";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
@@ -14,6 +15,8 @@ export async function proxy(request: NextRequest) {
     url.search = to.search;
     return NextResponse.redirect(url);
   }
+  const end = maintenanceEnd(pathname);
+  if (end) return maintenanceResponse(end);
   return updateSession(request);
 }
 

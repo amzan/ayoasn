@@ -1,3 +1,4 @@
+import type { BankImageNotes } from "@/lib/admin/import-file";
 import type { Difficulty, Subtest } from "@/lib/exam/types";
 
 export type ActionResult<T = undefined> =
@@ -120,6 +121,7 @@ export interface BankPreview {
   /** Pasangan nomor baris soal kembar yang sudah ada di bank soal. */
   duplicates: [number, number][];
   images: number;
+  bankImages: BankImageNotes;
   exportedAt: string | null;
   /** null bila masih ada baris yang salah. */
   report: BankReport | null;

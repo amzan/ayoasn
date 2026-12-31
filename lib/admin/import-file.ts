@@ -10,6 +10,7 @@
 //
 // Bagian gambar dibaca langsung dari XML (bukan lewat ExcelJS): ExcelJS hanya mengenali
 // XML gambar berprefix `xdr:` dan gagal membuka seluruh file bila ditulis aplikasi lain.
+import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import Papa from "papaparse";
@@ -38,7 +39,21 @@ export interface ImportFile {
   images: Map<string, EmbeddedImage>;
   /** Isi sheet INFO_SHEET sel B1: waktu bank soal diunduh. Null bila bukan file unduhan bank soal. */
   exportedAt: string | null;
+  bankImages: BankImageNotes;
 }
+
+/** Hal tentang gambar bawaan file bank soal yang perlu diketahui admin (nomor baris). */
+export interface BankImageNotes {
+  /** Gambar bawaan berada di atas sel yang kosong: diabaikan, karena selnya yang menentukan. */
+  overEmptyCell: number[];
+  /** Gambarnya sudah tidak ada di file, tetapi URL-nya masih tertulis di sel: gambar tetap dipakai. */
+  pictureMissing: number[];
+}
+
+/** Sheet tersembunyi pada file bank soal: sha256 & URL tiap gambar yang ikut diunduh. */
+export const IMAGE_SHEET = "Info Gambar";
+
+export const imageHash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
 /** Sheet penanda waktu unduh pada file bank soal (lihat question-bank.ts). */
 export const INFO_SHEET = "Info";
@@ -49,6 +64,8 @@ export function detectFormat(filename: string): "xlsx" | "csv" | null {
   if (name.endsWith(".csv")) return "csv";
   return null;
 }
+
+const noNotes = (): BankImageNotes => ({ overEmptyCell: [], pictureMissing: [] });
 
 export async function readImportFile(
   data: ArrayBuffer,
@@ -63,7 +80,7 @@ export async function readImportFile(
     throw new ImportFileError("Ukuran file Excel maksimal 20 MB (termasuk gambar).");
   }
 
-  const file = format === "xlsx" ? await readXlsx(data) : { records: readCsv(data), images: new Map(), exportedAt: null };
+  const file = format === "xlsx" ? await readXlsx(data) : { records: readCsv(data), images: new Map(), exportedAt: null, bankImages: noNotes() };
   if (file.records.length === 0) throw new ImportFileError("Tidak ada baris data di bawah header.");
   if (file.records.length > maxRows) {
     throw new ImportFileError(`Maksimal ${maxRows.toLocaleString("id-ID")} soal per sekali impor.`);
@@ -131,6 +148,18 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
   if (!headers) throw new ImportFileError("Sheet kosong.");
   const headerList: string[] = headers;
 
+  // File bank soal: gambar yang ikut diunduh (hash → URL). URL di sel yang menentukan gambar soal;
+  // gambarnya sendiri bisa bergeser saat baris dihapus/diurutkan, jadi letaknya tidak dipercaya.
+  const known = new Map<string, string>();
+  workbook.getWorksheet(IMAGE_SHEET)?.eachRow((row) => {
+    const [hash, url] = [1, 2].map((n) => cellText(row.getCell(n)).trim());
+    if (/^https?:\/\//.test(url)) known.set(hash, url);
+  });
+  const knownUrls = new Set(known.values());
+  const idHeader = headerList.find((h) => normalizeHeader(h) === "id_soal");
+  const present = new Set<string>();
+  const notes = noNotes();
+
   const images = new Map<string, EmbeddedImage>();
   for (const p of placed.sort((a, b) => a.row - b.row || a.col - b.col)) {
     if (p.row <= 1) continue; // gambar di baris header diabaikan
@@ -149,7 +178,18 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
     // Gambar di dalam sel: isi sel itu sendiri (#VALUE! / rumus DISPIMG) bukan data.
     if (p.inCell && sourceHeader) record.values[sourceHeader] = "";
     const existing = record.values[column];
-    if (typeof existing === "string" && existing.trim() !== "") {
+    const hash = known.size > 0 ? imageHash(p.media) : "";
+    const knownUrl = known.get(hash);
+    if (knownUrl) {
+      present.add(hash);
+      if (typeof existing === "string" && existing.trim() !== "") continue;
+      // Sel kosong: gambar di dalam sel, atau disalin admin ke baris soal baru → pakai. Selain itu abaikan.
+      if (p.inCell || !idHeader || !record.values[idHeader]) record.values[column] = knownUrl;
+      else notes.overEmptyCell.push(p.row);
+      continue;
+    }
+    const replaces = typeof existing === "string" && knownUrls.has(existing.trim()); // gambar baru menggantikan bawaan
+    if (!replaces && typeof existing === "string" && existing.trim() !== "") {
       throw new ImportFileError(
         existing.startsWith(EMBEDDED_IMAGE_PREFIX)
           ? `${where}: kolom ${column} berisi lebih dari satu gambar. Sisakan satu gambar per sel.`
@@ -164,7 +204,14 @@ async function readXlsx(data: ArrayBuffer): Promise<ImportFile> {
   const records = [...byRow.values()].sort((a, b) => a.row - b.row);
   const infoCell = workbook.getWorksheet(INFO_SHEET)?.getCell("B1");
   const exportedAt = infoCell ? cellText(infoCell).trim() : "";
-  return { records, images, exportedAt: Number.isNaN(Date.parse(exportedAt)) ? null : exportedAt };
+  // Gambar bawaan yang dihapus admin tanpa mengosongkan selnya.
+  if (known.size > 0) {
+    const missing = new Set([...known].filter(([hash]) => !present.has(hash)).map(([, url]) => url));
+    for (const r of records) {
+      if (Object.values(r.values).some((v) => typeof v === "string" && missing.has(v.trim()))) notes.pictureMissing.push(r.row);
+    }
+  }
+  return { records, images, exportedAt: Number.isNaN(Date.parse(exportedAt)) ? null : exportedAt, bankImages: notes };
 }
 
 /**
@@ -182,7 +229,7 @@ function imageColumn(headers: string[], header: string): string {
   return headers.find((x) => x && COLUMN_ALIASES[target].includes(normalizeHeader(x))) ?? target;
 }
 
-function sniffImage(b: Uint8Array): Omit<EmbeddedImage, "data"> | null {
+export function sniffImage(b: Uint8Array): Omit<EmbeddedImage, "data"> | null {
   const at = (i: number, ...bytes: number[]) => bytes.every((x, j) => b[i + j] === x);
   if (at(0, 0x89, 0x50, 0x4e, 0x47)) return { ext: "png", contentType: "image/png" };
   if (at(0, 0xff, 0xd8, 0xff)) return { ext: "jpg", contentType: "image/jpeg" };
@@ -285,6 +332,10 @@ async function readImages(zip: JSZip, sheetPath: string): Promise<PlacedImage[]>
       const col = Number(blocks(from, "col")[0]?.body);
       const row = Number(blocks(from, "row")[0]?.body);
       if (!Number.isFinite(col) || !Number.isFinite(row)) continue;
+      // Baris tempat gambar ini sudah dihapus: Excel menyisakannya setinggi nol di baris berikutnya.
+      const to = blocks(a.body, "to")[0]?.body;
+      const num = (xml: string, name: string) => Number(blocks(xml, name)[0]?.body ?? 0);
+      if (to && (num(to, "row") - row || num(to, "rowOff") - num(from, "rowOff")) <= 0) continue;
       for (const blip of tags(a.body, "blip")) {
         const target = drawingRels.get(attr(blip, "embed") ?? "");
         if (target) await load(target.path, row + 1, col + 1, false);
@@ -346,7 +397,8 @@ function cellText(cell: ExcelJS.Cell): string {
     if ("richText" in v) return v.richText.map((t) => t.text).join("");
     if ("result" in v) return v.result == null || typeof v.result === "object" ? "" : String(v.result);
     if ("text" in v) return String(v.text);
-    if ("error" in v) return ""; // mis. #VALUE! pada sel berisi gambar (Place in Cell)
+    // Mis. #VALUE!. Untuk sel berisi gambar (Place in Cell) nilainya diganti gambar di readXlsx.
+    if ("error" in v) return String(v.error);
     if (v instanceof Date) return v.toISOString();
   }
   return String(v);

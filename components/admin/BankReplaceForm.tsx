@@ -139,7 +139,7 @@ export function BankReplaceForm() {
             <h2 className="font-semibold">Yang akan terjadi bila disimpan</h2>
             <p className="mt-1 text-sm text-slate-600">
               {summary(report)}
-              {preview.images > 0 && `, ${preview.images} gambar dari file`}
+              {preview.images > 0 && `, ${preview.images} gambar baru`}
               {report.topics_created > 0 && `, ${report.topics_created} sub-materi baru`}.
             </p>
           </div>
@@ -189,6 +189,17 @@ function Warnings({ preview, report }: { preview: BankPreview; report: BankRepor
   }
   if (!preview.exportedAt) {
     items.push("Waktu unduh tidak ada di file, jadi perubahan yang dibuat di web setelah file diunduh tidak bisa dideteksi.");
+  }
+  const rowList = (rows: number[]) => {
+    const unique = [...new Set(rows)];
+    return `baris ${unique.slice(0, 10).join(", ")}${unique.length > 10 ? `, dan ${unique.length - 10} lainnya` : ""}`;
+  };
+  const { overEmptyCell, pictureMissing } = preview.bankImages;
+  if (overEmptyCell.length > 0) {
+    items.push(`Gambar lama di atas sel yang kosong diabaikan (${rowList(overEmptyCell)}). Bila gambarnya masih dipakai, isi lagi URL di selnya.`);
+  }
+  if (pictureMissing.length > 0) {
+    items.push(`Gambar dihapus tetapi URL-nya masih ada di sel, jadi gambar tetap dipakai (${rowList(pictureMissing)}). Untuk menghapusnya, kosongkan juga selnya.`);
   }
   if (report.history_changed > 0) {
     items.push(

@@ -24,7 +24,7 @@ export default async function BankPage() {
         <p className="mt-1 text-sm text-slate-600">
           Satu baris per soal, dengan kolom seperti template import ditambah <strong>paket</strong>, kesulitan, status, dan id_soal.
           Simpan satu salinan yang tidak diubah sebagai cadangan. Jangan mengubah kolom <strong>id_soal</strong>; kosongkan hanya untuk
-          soal baru. Aturan lengkapnya ada di sheet <em>Petunjuk</em>.
+          soal baru. Gambar soal ikut di dalam file. Aturan lengkapnya ada di sheet <em>Petunjuk</em>.
         </p>
         <a href="/admin/import/bank/unduh" className={`${buttonClass.secondary} mt-3`} download>
           Unduh semua soal (.xlsx)

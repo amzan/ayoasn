@@ -186,6 +186,9 @@ export function parseImportRecords(records: SheetRecord[]): ParsedImport {
     if (Object.values(rec).every((v) => v === "")) continue;
 
     const messages: string[] = [];
+    // Juga muncul bila gambar di dalam sel dibuka lalu disimpan aplikasi yang tidak mengenalnya.
+    const broken = Object.keys(rec).filter((k) => /^#(VALUE!|REF!|NAME\?|N\/A|DIV\/0!|NUM!|NULL!)$/.test(rec[k]));
+    if (broken.length) messages.push(`Kolom ${broken.join(", ")} berisi error Excel. Ketik ulang isinya atau tempel ulang gambarnya.`);
     const subtest = get("subtes").toUpperCase();
 
     // Opsi = label yang memiliki teks atau gambar.

@@ -1,8 +1,7 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { refresh, revalidateTag } from "next/cache";
-import { EMBEDDED_IMAGE_PREFIX, type EmbeddedImage, ImportFileError, readImportFile } from "@/lib/admin/import-file";
+import { type BankImageNotes, EMBEDDED_IMAGE_PREFIX, type EmbeddedImage, imageHash, ImportFileError, readImportFile } from "@/lib/admin/import-file";
 import { type BankPackage, type BankRow, findDuplicateRows, MAX_BANK_ROWS, parseBankRecords } from "@/lib/admin/question-bank";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
 import type { ActionResult, BankPreview, BankReport } from "@/lib/admin/types";
@@ -17,6 +16,7 @@ type Upload = {
   duplicates: [number, number][];
   /** Gambar baru: path di Storage → isi. */
   images: Map<string, EmbeddedImage>;
+  bankImages: BankImageNotes;
   exportedAt: string | null;
 };
 
@@ -29,7 +29,7 @@ async function readUpload(admin: Admin, formData: FormData): Promise<Upload | { 
   if (error) return { error: "Gagal memuat daftar paket. Coba lagi." };
 
   try {
-    const { records, images, exportedAt } = await readImportFile(await file.arrayBuffer(), file.name, MAX_BANK_ROWS);
+    const { records, images, exportedAt, bankImages } = await readImportFile(await file.arrayBuffer(), file.name, MAX_BANK_ROWS);
     const parsed = parseBankRecords(records, packages as BankPackage[]);
     if (parsed.missingColumns.length) {
       return { error: `Kolom wajib tidak ditemukan: ${parsed.missingColumns.join(", ")}. Gunakan file hasil unduhan bank soal.` };
@@ -39,18 +39,13 @@ async function readUpload(admin: Admin, formData: FormData): Promise<Upload | { 
     // Nama file gambar = hash isinya: mengunggah gambar yang sama lagi tidak menambah file di Storage.
     const storage = admin.supabase.storage.from(BUCKET);
     const used = new Map<string, EmbeddedImage>();
-    const urls = new Map<string, string>();
     const swap = (url: string | null) => {
       if (!url?.startsWith(EMBEDDED_IMAGE_PREFIX)) return url;
-      const known = urls.get(url);
-      if (known) return known;
       const img = images.get(url);
       if (!img) throw new ImportFileError("URL gambar tidak valid di file. Tempel ulang gambarnya.");
-      const path = `soal/bank/${createHash("sha256").update(img.data).digest("hex")}.${img.ext}`;
+      const path = `soal/bank/${imageHash(img.data)}.${img.ext}`;
       used.set(path, img);
-      const publicUrl = storage.getPublicUrl(path).data.publicUrl;
-      urls.set(url, publicUrl);
-      return publicUrl;
+      return storage.getPublicUrl(path).data.publicUrl;
     };
     const rows = parsed.rows.map((r) => ({
       ...r,
@@ -64,6 +59,7 @@ async function readUpload(admin: Admin, formData: FormData): Promise<Upload | { 
       errors: [...parsed.errors, ...dup.errors].sort((a, b) => a.row - b.row),
       duplicates: dup.existing,
       images: used,
+      bankImages,
       exportedAt,
     };
   } catch (err) {
@@ -85,6 +81,7 @@ export async function previewBankReplace(formData: FormData): Promise<ActionResu
     errorCount: up.errors.length,
     duplicates: up.duplicates,
     images: up.images.size,
+    bankImages: up.bankImages,
     exportedAt: up.exportedAt,
     report: null,
   };

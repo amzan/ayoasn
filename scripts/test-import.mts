@@ -322,6 +322,60 @@ await test("baris baru boleh tanpa id/kesulitan/status; salinan persis ditolak, 
   assert.deepEqual(dup.existing, [[2, 3]]);
   assert.deepEqual(dup.errors.map((e) => e.row), [4]);
 });
+await test("gambar ikut diunduh; URL di sel yang menentukan walau gambarnya bergeser", async () => {
+  const [u1, u2] = ["a", "b"].map((n) => `https://x.test/${n}.png`);
+  const img = (n: number) => ({ data: new Uint8Array([...PNG, n]), ext: "png" as const, contentType: "image/png" });
+  const opt = (url: string | null) => [u2, url].map((image_url, i) => ({
+    label: "AB"[i], body: image_url ? "" : `t${i}`, image_url, is_correct: i === 0, weight: null,
+  }));
+  const bank = { ...BANK, questions: [
+    bankQ(1, { image_url: u1, options: opt(null) }), bankQ(2, { options: opt(u1) }), bankQ(3, { image_url: "https://luar.test/x.png" }),
+  ] };
+  const pics = new Map([[u1, img(1)], [u2, img(2)]]);
+  const wbOf = async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bufOf(await buildBankWorkbook(bank, pics)));
+    const s = wb.getWorksheet("Soal")!;
+    const at = (k: string) => (s.getRow(1).values as string[]).indexOf(k);
+    return { wb, s, at };
+  };
+  const { wb, s, at } = await wbOf();
+  assert.equal(s.getImages().length, 4, "satu gambar per sel bergambar");
+  const same = await readBank(await xlsxBuf(wb));
+  assert.deepEqual(same.errors, []);
+  assert.deepEqual(same.rows, bank.questions.map((q, i) => ({ ...q, row: i + 2 })));
+  assert.equal(same.images.size, 0, "tidak ada yang diunggah ulang");
+  assert.deepEqual(same.bankImages, { overEmptyCell: [], pictureMissing: [] });
+
+  const add = (book: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, n: number, col: number, row: number) =>
+    sheet.addImage(book.addImage({ buffer: Buffer.from(img(n).data) as unknown as ExcelJS.Buffer, extension: "png" }), {
+      tl: { col: col - 1, row: row - 1 }, ext: { width: 20, height: 20 },
+    });
+  // Gambar bawaan bergeser ke baris 3 (sel kosong) & 4 (sel ber-URL); gambar baru menimpa baris 2.
+  add(wb, s, 2, at("gambar"), 3);
+  add(wb, s, 2, at("gambar"), 4);
+  add(wb, s, 7, at("gambar"), 2);
+  const res = await readBank(await xlsxBuf(wb));
+  assert.deepEqual(res.errors, []);
+  assert.ok(res.rows[0].image_url?.startsWith(EMBEDDED_IMAGE_PREFIX));
+  assert.equal(res.images.size, 1);
+  assert.deepEqual([res.rows[1].image_url, res.rows[2].image_url], [null, "https://luar.test/x.png"]);
+  assert.deepEqual(res.bankImages.overEmptyCell, [3]);
+
+  // Baris soal baru dengan gambar bawaan yang disalin memakai URL yang sama; sel dikosongkan = gambar dihapus.
+  const b = await wbOf();
+  for (const k of ["paket", "subtes", "opsi_a", "opsi_b", "kunci"]) b.s.getCell(5, b.at(k)).value = k === "subtes" ? "TIU" : k === "kunci" ? "A" : k === "paket" ? "" : k;
+  b.s.getCell(5, b.at("soal")).value = "Soal baru";
+  add(b.wb, b.s, 1, b.at("gambar"), 5);
+  b.s.getCell(2, b.at("gambar")).value = null;
+  const res2 = await readBank(await xlsxBuf(b.wb));
+  assert.deepEqual([res2.rows[0].image_url, res2.rows[3].image_url], [null, u1]);
+  assert.deepEqual(res2.bankImages.overEmptyCell, [2]);
+});
+await test("sel berisi error Excel (#VALUE!) ditolak, bukan dianggap kosong", async () => {
+  const res = await editBank((s, col) => { s.getCell(`${col("gambar")}2`).value = { error: "#VALUE!" } as ExcelJS.CellErrorValue; });
+  assert.match(res.errors[0].messages.join(" "), /gambar berisi error Excel/);
+});
 await test("template import biasa bukan file bank soal & ditolak karena tanpa kolom paket", async () => {
   const { records } = await readImportFile(bufOf(await buildXlsxTemplate()), "t.xlsx");
   assert.equal(isBankFile(records), false);

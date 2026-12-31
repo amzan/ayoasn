@@ -210,8 +210,10 @@ Gagal → muncul peringatan. Catatan: `%LOCALAPPDATA%\AyoASN\backup.log`. Di Dri
 
 - Jalankan rutin (mis. tiap hari) dan **salin `backups/` ke tempat yang tidak selalu tersambung** (flashdisk,
   cloud lain). Tanpa kata sandinya, file `.enc` tidak bisa dibuka siapa pun, termasuk Anda.
-- Memulihkan: terapkan migrasi ke project baru (`npx supabase db push --remote`), jalankan file `.sql` hasil `restore`
-  dengan `psql`, lalu unggah isi `backups/gambar/` ke bucket `question-images`. File `.sql` berisi data pribadi
+- Memulihkan: tautkan dulu project baru (`npx supabase link --project-ref <project-baru>`), karena `--remote` selalu
+  menuju project yang sedang tertaut, yaitu produksi bila belum diganti. Pastikan baris `Target:` dari
+  `npx supabase db push --remote --dry-run` menyebut project baru, lalu terapkan migrasi
+  (`npx supabase db push --remote`), jalankan file `.sql` hasil `restore` dengan `psql`, lalu unggah isi `backups/gambar/` ke bucket `question-images`. File `.sql` berisi data pribadi
   tanpa enkripsi: hapus setelah selesai. Bila alamat project berubah, URL gambar soal perlu disesuaikan.
 
 ## Deploy (cPanel, Setup Node.js App)

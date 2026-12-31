@@ -33,16 +33,16 @@ async function Preview({ params }: { params: PageProps<"/ujian/pratinjau/[id]">[
       .select("id, slug, title, duration_minutes, is_practice, shuffle_questions, shuffle_options, sections:package_sections(subtest, sort_order, question_count)")
       .eq("id", id)
       .maybeSingle(),
-    // Kunci & bobot sengaja tidak diambil: tampilannya sama dengan yang dilihat peserta.
+    // Memuat kunci: RLS hanya mengizinkan admin membaca tabel ini.
     supabase
       .from("package_questions")
-      .select("position, question:questions(id, subtest, body, image_url, is_active, created_at, options:question_options(id, label, body, image_url))")
+      .select("position, question:questions(id, subtest, body, image_url, explanation, is_active, created_at, options:question_options(id, label, body, image_url, is_correct, weight))")
       .eq("package_id", id),
   ]);
   if (error || rowsError) throw new Error("Gagal memuat pratinjau paket.");
   if (!pkg) notFound();
 
-  const { payload, notes } = buildPreview(pkg as PreviewPackage, rows as unknown as PreviewRow[]);
+  const { payload, keys, notes } = buildPreview(pkg as PreviewPackage, rows as unknown as PreviewRow[]);
   if (payload.questions.length === 0) {
     return (
       <div className="m-auto max-w-md p-8 text-center">
@@ -62,5 +62,13 @@ async function Preview({ params }: { params: PageProps<"/ujian/pratinjau/[id]">[
     body: <RichText text={q.body} />,
     options: q.options.map((o) => <RichText key={o.id} text={o.body} />),
   }));
-  return <ExamClient payload={payload} rendered={rendered} practice={pkg.is_practice} preview={{ notes, exitHref: "/admin/paket" }} />;
+  const renderedKeys = keys.map((k) => ({ ...k, explanation: k.explanation ? <RichText text={k.explanation} /> : null }));
+  return (
+    <ExamClient
+      payload={payload}
+      rendered={rendered}
+      practice={pkg.is_practice}
+      preview={{ notes, keys: renderedKeys, exitHref: "/admin/paket" }}
+    />
+  );
 }

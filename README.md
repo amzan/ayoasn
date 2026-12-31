@@ -77,7 +77,7 @@ scripts/test-import.mts  Uji parser import Excel/CSV & template
 | Bank Soal | Cari/filter, tambah & ubah soal (kunci TWK/TIU atau bobot TKP 1–5), unggah gambar, nonaktifkan/hapus |
 | Import | Unduh template `.xlsx`/`.csv` → unggah → pratinjau & daftar error per baris → simpan (semua atau tidak sama sekali), opsional langsung ke paket |
 | Unduh & Ganti Bank Soal | `/admin/import/bank`: unduh semua soal + nama paket (`.xlsx`) → revisi → unggah untuk mengganti isi paket. Satu transaksi, pratinjau berupa simulasi penuh di database, soal lama diperbarui lewat `id_soal`, stok kurang hanya ditandai |
-| Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak). **Pratinjau**: lihat paket (termasuk draf) seperti layar ujian, timer diam dan jawaban tidak disimpan. **Hapus semua soal**: kosongkan satu paket atau seluruh bank soal (wajib Hold; soal yang pernah dikerjakan dinonaktifkan, bukan dihapus) |
+| Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak). **Pratinjau**: lihat paket (termasuk draf) seperti layar ujian, timer diam dan jawaban tidak disimpan; kunci & pembahasan lewat tombol **Tampilkan kunci**. **Hapus semua soal**: kosongkan satu paket atau seluruh bank soal (wajib Hold; soal yang pernah dikerjakan dinonaktifkan, bukan dihapus) |
 | Kategori / Sub-materi | CRUD pengelompokan paket dan materi soal |
 | Pengguna & Akses | Cari pengguna, aktivasi/cabut paket premium (dengan tanggal berakhir opsional), jadikan/cabut admin |
 

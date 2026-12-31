@@ -14,15 +14,26 @@ export interface PreviewRow {
     subtest: Subtest;
     body: string;
     image_url: string | null;
+    explanation: string | null;
     is_active: boolean;
     created_at: string;
-    options: { id: string; label: string; body: string; image_url: string | null }[];
+    options: { id: string; label: string; body: string; image_url: string | null; is_correct: boolean; weight: number | null }[];
   };
 }
 
-export function buildPreview(pkg: PreviewPackage, rows: PreviewRow[]): { payload: ExamPayload; notes: string[] } {
+/** Kunci satu soal, terpisah dari payload agar tipe soal ujian tetap tanpa kunci. */
+export interface PreviewKey {
+  /** id opsi → "Kunci" (TWK/TIU) atau "Bobot n" (TKP). */
+  labels: Record<string, string>;
+  /** Opsi terbaik: kunci, atau bobot 5 untuk TKP. */
+  best: string[];
+  explanation: string | null;
+}
+
+export function buildPreview(pkg: PreviewPackage, rows: PreviewRow[]): { payload: ExamPayload; keys: PreviewKey[]; notes: string[] } {
   const questions: ExamPayload["questions"] = [];
   const sections: ExamPayload["sections"] = [];
+  const keys: PreviewKey[] = [];
   const notes: string[] = [];
   const sorted = rows
     .filter((r) => r.question.is_active)
@@ -52,6 +63,14 @@ export function buildPreview(pkg: PreviewPackage, rows: PreviewRow[]): { payload
         answer: null,
         doubtful: false,
       });
+      const tkp = q.subtest === "TKP";
+      keys.push({
+        labels: Object.fromEntries(
+          q.options.filter((o) => (tkp ? o.weight !== null : o.is_correct)).map((o) => [o.id, tkp ? `Bobot ${o.weight}` : "Kunci"]),
+        ),
+        best: q.options.filter((o) => (tkp ? o.weight === 5 : o.is_correct)).map((o) => o.id),
+        explanation: q.explanation,
+      });
     }
   }
 
@@ -66,6 +85,7 @@ export function buildPreview(pkg: PreviewPackage, rows: PreviewRow[]): { payload
       sections,
       questions,
     },
+    keys,
     notes,
   };
 }

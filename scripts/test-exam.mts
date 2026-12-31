@@ -176,11 +176,11 @@ console.log("  ✓ splitMath");
   const row = (id: string, subtest: "TWK" | "TIU" | "TKP", position: number, is_active = true) => ({
     position,
     question: {
-      id, subtest, is_active, body: id, image_url: null, created_at: "2026-12-01",
-      options: ["B", "A"].map((label) => ({ id: id + label, label, body: label, image_url: null, is_correct: true })),
+      id, subtest, is_active, body: id, image_url: null, explanation: `bahas ${id}`, created_at: "2026-12-01",
+      options: ["B", "A"].map((label) => ({ id: id + label, label, body: label, image_url: null, is_correct: subtest !== "TKP" && label === "B", weight: subtest === "TKP" ? (label === "A" ? 5 : 2) : null })),
     },
   }) as PreviewRow;
-  const { payload, notes } = buildPreview(
+  const { payload, keys, notes } = buildPreview(
     {
       id: "p", slug: "p", title: "P", duration_minutes: 100,
       sections: [
@@ -189,13 +189,15 @@ console.log("  ✓ splitMath");
         { subtest: "TKP", sort_order: 3, question_count: 2 },
       ],
     },
-    [row("t2", "TIU", 5), row("w2", "TWK", 3), row("w0", "TWK", 1, false), row("w1", "TWK", 2), row("t1", "TIU", 4)],
+    [row("t2", "TIU", 5), row("w2", "TWK", 3), row("w0", "TWK", 1, false), row("w1", "TWK", 2), row("t1", "TIU", 4), row("k1", "TKP", 6)],
   );
-  assert.deepEqual(payload.questions.map((q) => [q.no, q.id]), [[1, "w1"], [2, "w2"], [3, "t1"]]);
-  assert.deepEqual(payload.sections.map((s) => [s.subtest, s.count, s.start]), [["TWK", 2, 1], ["TIU", 1, 3]]);
+  assert.deepEqual(payload.questions.map((q) => [q.no, q.id]), [[1, "w1"], [2, "w2"], [3, "t1"], [4, "k1"]]);
+  assert.deepEqual(payload.sections.map((s) => [s.subtest, s.count, s.start]), [["TWK", 2, 1], ["TIU", 1, 3], ["TKP", 1, 4]]);
   assert.deepEqual(payload.questions[0].options.map((o) => o.label), ["A", "B"]);
-  assert.ok(!JSON.stringify(payload).includes("is_correct"));
-  assert.deepEqual(notes, ["1 soal cadangan TIU tidak ditampilkan.", "TKP kurang 2 soal."]);
+  assert.ok(!/is_correct|weight|bahas/.test(JSON.stringify(payload)));
+  assert.deepEqual(keys[0], { labels: { w1B: "Kunci" }, best: ["w1B"], explanation: "bahas w1" });
+  assert.deepEqual(keys[3], { labels: { k1A: "Bobot 5", k1B: "Bobot 2" }, best: ["k1A"], explanation: "bahas k1" });
+  assert.deepEqual(notes, ["1 soal cadangan TIU tidak ditampilkan.", "TKP kurang 1 soal."]);
   console.log("  ✓ pratinjau paket untuk admin");
 }
 console.log("\nSemua uji klien ujian lulus.");

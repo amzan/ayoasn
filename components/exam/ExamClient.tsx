@@ -33,7 +33,11 @@ export function ExamClient({
   /** Latihan Materi: tanpa timer & tanpa lock-down. */
   practice?: boolean;
   /** Pratinjau admin: timer diam, tanpa lock-down, dan tidak ada yang dikirim ke server. */
-  preview?: { notes: string[]; exitHref: string };
+  preview?: {
+    notes: string[];
+    keys: { labels: Record<string, string>; best: string[]; explanation: React.ReactNode }[];
+    exitHref: string;
+  };
 }) {
   const router = useRouter();
   const { attempt, questions } = payload;
@@ -46,6 +50,7 @@ export function ExamClient({
   const [sync, setSync] = useState<SyncState>({ pending: 0, failed: false, closed: false });
   const isPreview = Boolean(preview);
   const [remaining, setRemaining] = useState<number | null>(preview ? (attempt.duration_minutes ?? 0) * 60_000 : null);
+  const [showKey, setShowKey] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -151,6 +156,7 @@ export function ExamClient({
 
   const q = questions[current];
   const a = answers[q.id];
+  const key = showKey ? preview?.keys[current] : undefined;
 
   function update(questionId: string, next: Answer) {
     setAnswers((prev) => ({ ...prev, [questionId]: next }));
@@ -250,7 +256,11 @@ export function ExamClient({
                     <label
                       key={o.id}
                       className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors ${
-                        checked ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:border-brand-300"
+                        key?.best.includes(o.id)
+                          ? "border-emerald-500 bg-emerald-50"
+                          : checked
+                            ? "border-brand-600 bg-brand-50"
+                            : "border-slate-200 hover:border-brand-300"
                       }`}
                     >
                       <input
@@ -276,6 +286,15 @@ export function ExamClient({
                           <img src={o.image_url} alt={`Gambar opsi ${o.label}`} className="mt-2 max-h-40 rounded border" />
                         )}
                       </span>
+                      {key?.labels[o.id] && (
+                        <span
+                          className={`mt-1.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            key.best.includes(o.id) ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {key.labels[o.id]}
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -289,6 +308,24 @@ export function ExamClient({
               >
                 Kosongkan jawaban
               </button>
+            )}
+            {preview && (
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-pressed={showKey}
+                  className="rounded-lg border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                >
+                  {showKey ? "Sembunyikan kunci" : "Tampilkan kunci"}
+                </button>
+                {key && (
+                  <div className="mt-3 rounded-xl bg-slate-50 p-4">
+                    <h2 className="text-sm font-bold text-slate-900">Pembahasan</h2>
+                    <div className="mt-1 text-slate-800">{key.explanation ?? "Belum ada pembahasan."}</div>
+                  </div>
+                )}
+              </div>
             )}
           </article>
 

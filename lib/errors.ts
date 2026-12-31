@@ -51,7 +51,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_PACKAGE_DATA: "Data paket tidak valid.",
   INVALID_FLASH_SALE_DATA: "Pengaturan Flash Sale tidak valid.",
   BANK_CHANGED:
-    "Bank soal berubah sejak file diperiksa, jadi belum ada yang disimpan. Periksa file sekali lagi lalu simpan.",
+    "Bank soal berubah sejak terakhir diperiksa, jadi belum ada yang disimpan. Periksa sekali lagi lalu ulangi.",
+  HOLD_REQUIRED: "Aktifkan Hold Semua Tryout dulu. Belum ada soal yang dihapus.",
   QUESTION_NOT_FOUND: "Soal tidak ditemukan.",
   QUESTION_IN_USE: "Soal sudah pernah dikerjakan peserta.",
   PACKAGE_IN_USE: "Paket sudah pernah dikerjakan peserta.",

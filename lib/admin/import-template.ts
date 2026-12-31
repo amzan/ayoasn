@@ -1,9 +1,9 @@
 // Template import soal (Excel & CSV) beserta contoh orisinal untuk tiap subtes.
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
-import { TEMPLATE_COLUMNS } from "./question-input.ts";
+import { BANK_COLUMNS, QUESTION_DIFFICULTIES } from "./question-input.ts";
 
-type TemplateRow = Partial<Record<(typeof TEMPLATE_COLUMNS)[number], string | number>>;
+type TemplateRow = Partial<Record<(typeof BANK_COLUMNS)[number], string | number>>;
 
 export const TEMPLATE_EXAMPLES: TemplateRow[] = [
   {
@@ -69,8 +69,15 @@ export const IMAGE_GUIDE: [string, string][] = [
   ["", "Gambar hanya terbaca dari file .xlsx. Untuk CSV, isi kolom gambar dengan URL."],
 ];
 
+export const PACKAGE_GUIDE =
+  'Nama paket tempat soal ini dipasang. Lebih dari satu paket: pisahkan dengan tanda | (contoh: "Paket A | Paket B"). Kosong = hanya di bank soal. Nama harus sama dengan sheet Daftar Paket.';
+
 const GUIDE: [string, string][] = [
+  ["paket", `${PACKAGE_GUIDE} Bila kosong dan Anda memilih paket di halaman import, soal dipasang ke paket pilihan itu.`],
   ...COLUMN_GUIDE,
+  ["kesulitan", "Opsional. sedang, sulit, atau sangat_sulit. Kosong = sedang."],
+  ["status", "Opsional. aktif atau nonaktif. Kosong = aktif."],
+  ["id_soal", "Biarkan kosong. Hanya dipakai di file unduhan bank soal, untuk merevisi soal yang sudah ada."],
   ["", ""],
   ["Catatan", "Jika ada satu baris yang salah, tidak ada soal yang disimpan. Perbaiki baris yang ditandai lalu unggah lagi."],
   ["", "Maksimal 1.000 soal per file; .xlsx maks. 20 MB (termasuk gambar), .csv maks. 5 MB. Hapus tiga baris contoh sebelum mengunggah soal Anda."],
@@ -81,29 +88,35 @@ export function columnWidth(key: string): number {
   if (key === "soal" || key === "pembahasan") return 60;
   if (key.startsWith("opsi")) return 28;
   if (key === "topik") return 24;
+  if (key === "paket") return 34;
+  if (key === "id_soal") return 38;
+  if (key === "kesulitan") return 14;
   return key.startsWith("gambar") ? 16 : 10;
 }
 
-export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
+/** @param packages isi sheet Daftar Paket: nama yang dikenali di kolom paket. */
+export async function buildXlsxTemplate(packages: { label: string; slug: string }[] = []): Promise<Uint8Array<ArrayBuffer>> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "AyoASN";
 
-  const sheet = wb.addWorksheet("Soal", { views: [{ state: "frozen", ySplit: 1 }] });
-  sheet.columns = TEMPLATE_COLUMNS.map((key) => ({ header: key, key, width: columnWidth(key) }));
+  const sheet = wb.addWorksheet("Soal", { views: [{ state: "frozen", xSplit: 1, ySplit: 1 }] });
+  // Format teks (@) mencegah Excel mengubah isian seperti "1/2" menjadi tanggal.
+  sheet.columns = BANK_COLUMNS.map((key) => ({ header: key, key, width: columnWidth(key), style: { numFmt: "@" } }));
   sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E06AA" } };
-  for (const ex of TEMPLATE_EXAMPLES) sheet.addRow(ex);
+  for (const ex of TEMPLATE_EXAMPLES) sheet.addRow({ ...ex, kesulitan: "sedang", status: "aktif" });
   sheet.eachRow((row, n) => {
     if (n > 1) row.alignment = { vertical: "top", wrapText: true };
   });
-  // Pilihan subtes sebagai dropdown untuk 1.000 baris pertama.
-  for (let r = 2; r <= 1001; r++) {
-    sheet.getCell(`A${r}`).dataValidation = {
-      type: "list",
-      allowBlank: true,
-      formulae: ['"TWK,TIU,TKP"'],
-    };
-  }
+  addDropdowns(sheet, 1001);
+
+  const list = wb.addWorksheet("Daftar Paket");
+  list.columns = [
+    { header: "Nama untuk kolom paket", key: "label", width: 50 },
+    { header: "Slug", key: "slug", width: 40 },
+  ];
+  list.getRow(1).font = { bold: true };
+  list.addRows(packages);
 
   const guide = wb.addWorksheet("Petunjuk");
   guide.columns = [
@@ -117,10 +130,27 @@ export async function buildXlsxTemplate(): Promise<Uint8Array<ArrayBuffer>> {
   return Uint8Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
 }
 
+/** Dropdown subtes, kesulitan, dan status sampai baris lastRow. */
+export function addDropdowns(sheet: ExcelJS.Worksheet, lastRow: number) {
+  const lists: [(typeof BANK_COLUMNS)[number], string][] = [
+    ["subtes", "TWK,TIU,TKP"],
+    ["kesulitan", QUESTION_DIFFICULTIES.join(",")],
+    ["status", "aktif,nonaktif"],
+  ];
+  for (const [key, values] of lists) {
+    const col = sheet.getColumn(key).letter;
+    // Satu aturan untuk seluruh rentang; tipe ExcelJS tidak memuat `dataValidations`.
+    (sheet as unknown as { dataValidations: { add(range: string, v: ExcelJS.DataValidation): void } }).dataValidations.add(
+      `${col}2:${col}${lastRow}`,
+      { type: "list", allowBlank: true, formulae: [`"${values}"`] },
+    );
+  }
+}
+
 export function buildCsvTemplate(): string {
   const csv = Papa.unparse({
-    fields: [...TEMPLATE_COLUMNS],
-    data: TEMPLATE_EXAMPLES.map((ex) => TEMPLATE_COLUMNS.map((c) => ex[c] ?? "")),
+    fields: [...BANK_COLUMNS],
+    data: TEMPLATE_EXAMPLES.map((ex) => ({ ...ex, kesulitan: "sedang", status: "aktif" }) as TemplateRow).map((ex) => BANK_COLUMNS.map((c) => ex[c] ?? "")),
   });
   // BOM agar Excel membaca UTF-8 dengan benar.
   return `\uFEFF${csv}\r\n`;

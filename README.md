@@ -77,13 +77,13 @@ scripts/test-import.mts  Uji parser import Excel/CSV & template
 | Bank Soal | Cari/filter, tambah & ubah soal (kunci TWK/TIU atau bobot TKP 1–5), unggah gambar, nonaktifkan/hapus |
 | Import | Unduh template `.xlsx`/`.csv` → unggah → pratinjau & daftar error per baris → simpan (semua atau tidak sama sekali), opsional langsung ke paket |
 | Unduh & Ganti Bank Soal | `/admin/import/bank`: unduh semua soal + nama paket (`.xlsx`) → revisi → unggah untuk mengganti isi paket. Satu transaksi, pratinjau berupa simulasi penuh di database, soal lama diperbarui lewat `id_soal`, stok kurang hanya ditandai |
-| Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak) |
+| Paket | Komposisi subtes, jumlah soal, ambang batas (preset CPNS 65/80/166 atau Kedinasan 65/80/156), durasi, acak soal/opsi, premium, terbit; atur soal (tambah, urutkan, lepas, isi otomatis acak). **Hapus semua soal**: kosongkan satu paket atau seluruh bank soal (wajib Hold; soal yang pernah dikerjakan dinonaktifkan, bukan dihapus) |
 | Kategori / Sub-materi | CRUD pengelompokan paket dan materi soal |
 | Pengguna & Akses | Cari pengguna, aktivasi/cabut paket premium (dengan tanggal berakhir opsional), jadikan/cabut admin |
 
 Skor maksimal dihitung dari konfigurasi: TWK 30 × 5 = 150, TIU 35 × 5 = 175, TKP 45 × 5 = 225 (total 550).
 
-Format import (lihat sheet *Petunjuk* di template): `subtes, topik, soal, gambar, opsi_a … opsi_e, kunci, bobot_a … bobot_e, pembahasan`.
+Format import (lihat sheet *Petunjuk* di template; kolomnya sama dengan unduhan bank soal, `id_soal` dikosongkan): `paket, subtes, topik, soal, gambar, opsi_a … opsi_e, kunci, bobot_a … bobot_e, pembahasan, kesulitan, status, id_soal`.
 
 ## Menjalankan secara lokal
 

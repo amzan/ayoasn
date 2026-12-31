@@ -79,6 +79,10 @@ export interface ImportPreview {
   valid: number;
   counts: Record<Subtest, number>;
   newTopics: string[];
+  /** Paket tujuan dan jumlah soal yang akan dipasang. */
+  packages: { title: string; count: number }[];
+  /** Soal yang hanya masuk bank soal. */
+  unassigned: number;
   errors: { row: number; messages: string[] }[];
   sample: { row: number; subtest: Subtest; topic: string | null; body: string; answer: string }[];
 }
@@ -125,4 +129,15 @@ export interface BankPreview {
   exportedAt: string | null;
   /** null bila masih ada baris yang salah. */
   report: BankReport | null;
+}
+
+/** Laporan RPC admin_clear_questions. */
+export interface ClearReport {
+  deleted: number;
+  /** Pernah dikerjakan peserta: dinonaktifkan, bukan dihapus. */
+  archived: number;
+  /** Dilepas dari paket ini, tetapi tetap ada karena dipakai paket lain. */
+  shared: number;
+  /** Jumlah paket yang isinya dikosongkan. */
+  packages: number;
 }

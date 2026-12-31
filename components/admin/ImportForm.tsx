@@ -84,11 +84,14 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
               className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
             />
           </Field>
-          <Field label="Pasang ke paket (opsional)" htmlFor="import-package">
+          <Field label="Paket bila kolom paket kosong (opsional)" htmlFor="import-package">
             <select
               id="import-package"
               value={packageId}
-              onChange={(e) => setPackageId(e.target.value)}
+              onChange={(e) => {
+                setPackageId(e.target.value);
+                setPreview(null);
+              }}
               className={inputClass}
             >
               <option value="">— Hanya simpan ke bank soal —</option>
@@ -110,16 +113,16 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
       {done && (
         <Notice tone="success">
           {done.inserted} soal berhasil diimpor
-          {done.attached > 0 && ` dan dipasang ke paket`}
+          {done.attached > 0 && `, ${done.attached} di antaranya dipasang ke paket`}
           {done.topics_created > 0 && `, ${done.topics_created} sub-materi baru dibuat`}
           {(done.images ?? 0) > 0 && `, ${done.images} gambar diunggah`}.{" "}
           <Link href="/admin/soal" className="font-semibold underline">
             Lihat bank soal
           </Link>
-          {packageId && (
+          {done.attached > 0 && (
             <>
               {" · "}
-              <Link href={`/admin/paket/${packageId}/soal`} className="font-semibold underline">
+              <Link href="/admin/paket" className="font-semibold underline">
                 Lihat paket
               </Link>
             </>
@@ -160,6 +163,18 @@ export function ImportForm({ packages }: { packages: { id: string; title: string
                 ))}
               </ul>
             </div>
+          )}
+
+          {preview.valid > 0 && (
+            <p className="text-sm text-slate-600">
+              Dipasang ke:{" "}
+              <span className="font-medium">
+                {[
+                  ...preview.packages.map((p) => `${p.title} (${p.count} soal)`),
+                  ...(preview.unassigned ? [`hanya bank soal (${preview.unassigned} soal)`] : []),
+                ].join(", ")}
+              </span>
+            </p>
           )}
 
           {preview.newTopics.length > 0 && (

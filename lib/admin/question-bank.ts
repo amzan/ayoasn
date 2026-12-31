@@ -5,8 +5,9 @@
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { type EmbeddedImage, IMAGE_SHEET, imageHash, INFO_SHEET } from "./import-file.ts";
-import { COLUMN_GUIDE, columnWidth, IMAGE_GUIDE } from "./import-template.ts";
+import { addDropdowns, COLUMN_GUIDE, columnWidth, IMAGE_GUIDE, PACKAGE_GUIDE } from "./import-template.ts";
 import {
+  BANK_COLUMNS,
   type ImportRow,
   type ImportRowError,
   normalizeHeader,
@@ -15,11 +16,10 @@ import {
   type QuestionDifficulty,
   type SheetRecord,
   type SubtestCode,
-  TEMPLATE_COLUMNS,
 } from "./question-input.ts";
 
 export const MAX_BANK_ROWS = 10_000;
-export const BANK_COLUMNS = ["paket", ...TEMPLATE_COLUMNS, "kesulitan", "status", "id_soal"] as const;
+export { BANK_COLUMNS };
 
 export interface BankPackage {
   id: string;
@@ -89,7 +89,7 @@ function resolvePackages(cell: string, packages: BankPackage[]): { ids: string[]
 // Unduh
 // ---------------------------------------------------------------------------
 const BANK_GUIDE: [string, string][] = [
-  ["paket", 'Nama paket tempat soal ini dipasang. Lebih dari satu paket: pisahkan dengan tanda | (contoh: "Paket A | Paket B"). Kosong = hanya di bank soal. Nama harus sama dengan sheet Daftar Paket.'],
+  ["paket", PACKAGE_GUIDE],
   ...COLUMN_GUIDE,
   ["kesulitan", "sedang, sulit, atau sangat_sulit. Kosong = tidak diubah (soal baru: sedang)."],
   ["status", "aktif atau nonaktif. Kosong = tidak diubah (soal baru: aktif)."],
@@ -128,7 +128,7 @@ export async function buildBankWorkbook(
   sheet.columns = BANK_COLUMNS.map((key) => ({
     header: key,
     key,
-    width: key === "paket" ? 34 : key === "id_soal" ? 38 : key === "kesulitan" ? 14 : key.startsWith("gambar") ? IMAGE_COL_WIDTH : columnWidth(key),
+    width: key.startsWith("gambar") ? IMAGE_COL_WIDTH : columnWidth(key),
     style,
   }));
   const imageIds = new Map<string, number>();
@@ -196,20 +196,7 @@ export async function buildBankWorkbook(
   header.getCell("id_soal").font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: data.questions.length + 1, column: BANK_COLUMNS.length } };
 
-  const lists: [(typeof BANK_COLUMNS)[number], string][] = [
-    ["subtes", "TWK,TIU,TKP"],
-    ["kesulitan", QUESTION_DIFFICULTIES.join(",")],
-    ["status", "aktif,nonaktif"],
-  ];
-  const lastRow = data.questions.length + 500; // sisakan baris untuk soal tambahan
-  for (const [key, values] of lists) {
-    const col = sheet.getColumn(key).letter;
-    // Satu aturan untuk seluruh rentang; tipe ExcelJS tidak memuat `dataValidations`.
-    (sheet as unknown as { dataValidations: { add(range: string, v: ExcelJS.DataValidation): void } }).dataValidations.add(
-      `${col}2:${col}${lastRow}`,
-      { type: "list", allowBlank: true, formulae: [`"${values}"`] },
-    );
-  }
+  addDropdowns(sheet, data.questions.length + 500); // sisakan baris untuk soal tambahan
 
   const list = wb.addWorksheet("Daftar Paket");
   list.columns = [
@@ -268,19 +255,21 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const cellsOf = (values: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(values).map(([k, v]) => [normalizeHeader(k), v == null ? "" : String(v).trim()]));
 
-/** true bila file berasal dari unduhan bank soal (bukan template import biasa). */
+/** true bila ada baris ber-id_soal: file unduhan bank soal, bukan template import (kolomnya sama, id_soal kosong). */
 export function isBankFile(records: SheetRecord[]): boolean {
-  return records.some((r) => Object.keys(r.values).some((k) => normalizeHeader(k) === "id_soal"));
+  return records.some((r) => cellsOf(r.values).id_soal);
 }
 
 export function parseBankRecords(
   records: SheetRecord[],
   packages: BankPackage[],
+  /** false untuk import biasa: file tanpa kolom paket (template lama) tetap diterima. */
+  requirePackage = true,
 ): { rows: BankRow[]; errors: ImportRowError[]; missingColumns: string[] } {
   const parsed = parseImportRecords(records);
   const cells = new Map(records.map((r) => [r.row, cellsOf(r.values)]));
   const headers = new Set([...cells.values()].flatMap((c) => Object.keys(c)));
-  const missingColumns = [...(headers.has("paket") ? [] : ["paket"]), ...parsed.missingColumns];
+  const missingColumns = [...(headers.has("paket") || !requirePackage ? [] : ["paket"]), ...parsed.missingColumns];
   if (missingColumns.length) return { rows: [], errors: [], missingColumns };
 
   const errors = new Map(parsed.errors.map((e) => [e.row, [...e.messages]]));
@@ -293,7 +282,7 @@ export function parseBankRecords(
     if (Object.values(c).every((v) => v === "")) continue;
     const messages: string[] = [];
 
-    const { ids: package_ids, messages: packageMessages } = resolvePackages(c.paket, packages);
+    const { ids: package_ids, messages: packageMessages } = resolvePackages(c.paket ?? "", packages);
     messages.push(...packageMessages);
 
     const id = (c.id_soal ?? "").toLowerCase() || null;

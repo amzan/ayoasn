@@ -127,6 +127,9 @@ export const TEMPLATE_COLUMNS = [
   "pembahasan",
 ] as const;
 
+/** Kolom file Excel: sama untuk template import dan unduhan bank soal. */
+export const BANK_COLUMNS = ["paket", ...TEMPLATE_COLUMNS, "kesulitan", "status", "id_soal"] as const;
+
 export const MAX_IMPORT_ROWS = 1000;
 
 export function normalizeHeader(h: string): string {

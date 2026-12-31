@@ -2,9 +2,9 @@
 
 import { refresh, revalidateTag } from "next/cache";
 import { type BankImageNotes, EMBEDDED_IMAGE_PREFIX, type EmbeddedImage, imageHash, ImportFileError, readImportFile } from "@/lib/admin/import-file";
-import { type BankPackage, type BankRow, findDuplicateRows, MAX_BANK_ROWS, parseBankRecords } from "@/lib/admin/question-bank";
+import { type BankPackage, type BankRow, findDuplicateRows, isBankFile, MAX_BANK_ROWS, parseBankRecords } from "@/lib/admin/question-bank";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
-import type { ActionResult, BankPreview, BankReport } from "@/lib/admin/types";
+import type { ActionResult, BankPreview, BankReport, ClearReport } from "@/lib/admin/types";
 import { PACKAGES_TAG } from "@/lib/public-packages";
 
 const BUCKET = "question-images";
@@ -30,6 +30,10 @@ async function readUpload(admin: Admin, formData: FormData): Promise<Upload | { 
 
   try {
     const { records, images, exportedAt, bankImages } = await readImportFile(await file.arrayBuffer(), file.name, MAX_BANK_ROWS);
+    // Kolom template import sama dengan file ini, tetapi mengunggahnya di sini akan membuang soal lama paketnya.
+    if (!exportedAt && !isBankFile(records)) {
+      return { error: "Ini template import, bukan file unduhan bank soal. Unggah lewat halaman Import Soal agar soalnya ditambahkan, bukan mengganti isi paket." };
+    }
     const parsed = parseBankRecords(records, packages as BankPackage[]);
     if (parsed.missingColumns.length) {
       return { error: `Kolom wajib tidak ditemukan: ${parsed.missingColumns.join(", ")}. Gunakan file hasil unduhan bank soal.` };
@@ -135,4 +139,21 @@ export async function commitBankReplace(formData: FormData): Promise<ActionResul
   revalidateTag(PACKAGES_TAG, "max"); // tingkat kesulitan paket di halaman publik bisa berubah
   refresh();
   return { ok: true, data: data as BankReport };
+}
+
+/** Hapus semua soal satu paket (packageId) atau seluruh bank soal (null). Tanpa expect: hanya menghitung. */
+export async function clearQuestions(packageId: string | null, expect: ClearReport | null): Promise<ActionResult<ClearReport>> {
+  const admin = await getAdminClient();
+  if (!admin) return forbidden();
+  const { data, error } = await admin.supabase.rpc("admin_clear_questions", {
+    p_package_id: packageId,
+    p_commit: expect !== null,
+    p_expect: expect,
+  });
+  if (error) return fail(error);
+  if (expect) {
+    revalidateTag(PACKAGES_TAG, "max");
+    refresh();
+  }
+  return { ok: true, data: data as ClearReport };
 }

@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { buildCsvTemplate, buildXlsxTemplate } from "@/lib/admin/import-template";
+import { type BankPackage, packageLabels } from "@/lib/admin/question-bank";
 import { getSessionUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
 // GET /admin/import/template?format=xlsx|csv — hanya untuk admin.
 export async function GET(request: Request) {
@@ -18,7 +20,11 @@ export async function GET(request: Request) {
       },
     });
   }
-  return new Response(await buildXlsxTemplate(), {
+  const { data, error } = await (await createClient()).from("packages").select("id, title, slug").order("created_at");
+  if (error) return new Response("Gagal memuat daftar paket. Coba lagi.", { status: 500 });
+  const packages = data as BankPackage[];
+  const labels = packageLabels(packages);
+  return new Response(await buildXlsxTemplate(packages.map((p) => ({ label: labels.get(p.id)!, slug: p.slug }))), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": 'attachment; filename="template-soal-ayoasn.xlsx"',

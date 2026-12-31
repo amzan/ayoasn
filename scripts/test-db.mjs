@@ -714,6 +714,29 @@ await test("import: semua baris tersimpan, sub-materi baru dibuat, soal dipasang
   const st = await rpc(ADMIN, "admin_package_status", { p_package_id: IMPORT_PKG });
   assert.deepEqual(st.map((s) => [s.subtest, s.assigned]), [["TWK", 2], ["TKP", 1]]);
 });
+await test("import: kolom paket per baris; pilihan di halaman hanya untuk baris yang kosong", async () => {
+  const mk = (slug) => rpc(ADMIN, "admin_save_package", {
+    p_id: null,
+    p_data: JSON.stringify({
+      category_id: "10000000-0000-4000-8000-000000000001", slug, title: slug,
+      sections: [{ subtest: "TWK", question_count: 2, passing_grade: 5 }],
+    }),
+  });
+  const [A, B] = [await mk("impor-a"), await mk("impor-b")];
+  const imp = (rows, pkg) => rpc(ADMIN, "admin_import_questions", { p_rows: JSON.stringify(rows), p_package_id: pkg });
+  const row = (n, package_ids, over = {}) => ({ row: n, id: null, package_ids, ...twk({ body: `Impor ${n}`, ...over }) });
+  const inside = async (p) => (await db.query(
+    `select q.body, q.difficulty::text as d, q.is_active as a, pq.position as pos from public.package_questions pq
+     join public.questions q on q.id = pq.question_id where pq.package_id = $1 order by pq.position`, [p])).rows;
+  const res = await imp([row(2, [A, B], { difficulty: "sulit", is_active: false }), row(3, []), row(4, [B])], A);
+  assert.deepEqual([res.inserted, res.attached], [3, 3]);
+  assert.deepEqual(await inside(A), [{ body: "Impor 2", d: "sulit", a: false, pos: 1 }, { body: "Impor 3", d: "sedang", a: true, pos: 2 }]);
+  assert.deepEqual((await inside(B)).map((q) => [q.body, q.pos]), [["Impor 2", 1], ["Impor 4", 2]]);
+  assert.equal((await imp([row(5, [])], null)).attached, 0);
+  const n = await countQ();
+  await expectError(imp([row(6, [A]), row(7, ["99999999-0000-4000-8000-000000000009"])], null), /PACKAGE_NOT_FOUND/);
+  assert.equal(await countQ(), n);
+});
 await test("import: satu baris salah → tidak ada yang tersimpan, pesan menyebut nomor baris", async () => {
   const n0 = await countQ();
   const t0 = (await db.query(`select count(*)::int as n from public.topics`)).rows[0].n;
@@ -1867,6 +1890,67 @@ console.log("\nAdmin: unduh & ganti bank soal massal");
     // q1 pernah dikerjakan: subtesnya terkunci
     await expectDetail(replace([{ row: 3, id: q1, package_ids: [X], ...tkp() }]), /QUESTION_IN_USE/, /^Baris 3:/);
     assert.equal(await snapshot(), before);
+  });
+
+  const clear = (over = {}, uid = ADMIN) => rpc(uid, "admin_clear_questions", { p_commit: true, ...over });
+  const hold = (on) => rpc(ADMIN, "admin_set_tryout_hold", { p_hold: on });
+
+  await test("hapus semua soal: hanya admin, wajib Hold, pratinjau tidak mengubah apa pun", async () => {
+    const before = await snapshot();
+    await expectError(clear({}, U1), /FORBIDDEN/);
+    await expectError(asAnon((tx) => tx.query(`select public.admin_clear_questions()`)), /permission denied/);
+    await expectError(clear(), /HOLD_REQUIRED/);
+    await expectError(clear({ p_package_id: "99999999-0000-4000-8000-000000000009" }), /PACKAGE_NOT_FOUND/);
+    await clear({ p_commit: false });
+    await hold(true);
+    const seen = await clear({ p_commit: false });
+    await expectError(clear({ p_expect: JSON.stringify({ ...seen, deleted: seen.deleted + 1 }) }), /BANK_CHANGED/);
+    assert.equal(await snapshot(), before);
+  });
+
+  await test("hapus semua soal satu paket: soal bersama & paket lain tidak tersentuh, riwayat utuh", async () => {
+    const P = await newPkg("bank-p", 2);
+    const Q = await newPkg("bank-q", 1);
+    const p = [];
+    for (const n of [1, 2, 3, 4]) p.push(await saveQ(ADMIN, null, twk({ body: `Hapus massal ${n}` })));
+    await rpc(ADMIN, "admin_add_package_questions", { p_package_id: P, p_question_ids: p });
+    await rpc(ADMIN, "admin_add_package_questions", { p_package_id: Q, p_question_ids: [p[3]] });
+    const a = await rpc(ADMIN, "start_attempt", { p_package_id: P }); // memakai p1 & p2
+    const [demo, total] = [await inPkg(DEMO), await countQ()];
+    const seen = await clear({ p_package_id: P, p_commit: false });
+    assert.deepEqual(seen, { deleted: 1, archived: 2, shared: 1, packages: 1 });
+    assert.deepEqual(await clear({ p_package_id: P, p_expect: JSON.stringify(seen) }), seen);
+    assert.deepEqual(await inPkg(P), []);
+    assert.deepEqual((await inPkg(Q)).map((q) => q.id), [p[3]]);
+    assert.deepEqual(await inPkg(DEMO), demo);
+    assert.equal(await countQ(), total - 1);
+    // Ujian yang sedang berjalan tetap bisa diselesaikan.
+    const sheet = await rpc(ADMIN, "get_attempt_questions", { p_attempt_id: a });
+    assert.deepEqual(sheet.questions.map((q) => q.id), [p[0], p[1]]);
+    await rpc(ADMIN, "submit_attempt", { p_attempt_id: a });
+    assert.equal((await rpc(ADMIN, "get_attempt_review", { p_attempt_id: a })).questions.length, 2);
+  });
+
+  await test("hapus seluruh bank soal lalu unggah file cadangan: isi semua paket kembali seperti semula", async () => {
+    const bank = await exportBank();
+    const attempts = async () => (await db.query(`
+      select md5(coalesce((select string_agg(a::text, '|' order by a.id) from public.attempts a), '')
+        || coalesce((select string_agg(x::text, '|' order by x.attempt_id, x.question_id) from public.attempt_answers x), '')) as h`)).rows[0].h;
+    const history = await attempts();
+    const seen = await clear({ p_commit: false });
+    assert.deepEqual(await clear({ p_expect: JSON.stringify(seen) }), seen);
+    assert.equal(await attempts(), history, "riwayat & jawaban peserta tidak berubah");
+    const left = (await db.query(`select (select count(*)::int from public.package_questions) as links,
+      (select count(*)::int from public.questions where is_active) as active`)).rows[0];
+    assert.deepEqual(left, { links: 0, active: 0 });
+    assert.deepEqual(await clear(), { deleted: 0, archived: 0, shared: 0, packages: 0 });
+
+    await replace(toRows(bank.questions), { p_exported_at: bank.exported_at });
+    const content = (b) => b.questions
+      .map((q) => JSON.stringify({ ...q, id: null, package_ids: [...q.package_ids].sort() })).sort();
+    assert.deepEqual(content(await exportBank()), content(bank));
+    assert.equal(await attempts(), history);
+    await hold(false);
   });
 }
 

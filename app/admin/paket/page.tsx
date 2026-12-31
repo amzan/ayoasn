@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/admin/ActionButton";
+import { ClearQuestions } from "@/components/admin/ClearQuestions";
 import { isComplete, SectionProgress } from "@/components/admin/SectionProgress";
 import { TryoutHoldBanner } from "@/components/admin/TryoutHoldBanner";
 import { Badge, buttonClass, EmptyState, Notice, PageHeader } from "@/components/admin/ui";
@@ -41,6 +42,7 @@ export default async function PackagesPage({ searchParams }: PageProps<"/admin/p
         </div>
       )}
       <TryoutHoldBanner onHold={onHold} />
+      {!error && <ClearQuestions onHold={onHold} packages={packages.map((p) => ({ id: p.id, title: p.title }))} />}
       {error && <Notice tone="error">Gagal memuat paket.</Notice>}
       {!error && packages.length === 0 && <EmptyState>Belum ada paket.</EmptyState>}
 

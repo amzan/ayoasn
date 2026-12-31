@@ -27,7 +27,10 @@ export default async function ImportPage() {
       <Card className="mb-6">
         <h2 className="font-semibold">1. Unduh template</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Template berisi satu contoh soal untuk tiap subtes dan sheet <em>Petunjuk</em>. Untuk TWK/TIU isi kolom{" "}
+          Template berisi satu contoh soal untuk tiap subtes dan sheet <em>Petunjuk</em>, dengan kolom yang sama seperti file
+          unduhan bank soal. Isi kolom <code className="rounded bg-slate-100 px-1">paket</code> dengan nama dari sheet{" "}
+          <em>Daftar Paket</em> untuk langsung memasang soal, dan biarkan{" "}
+          <code className="rounded bg-slate-100 px-1">id_soal</code> kosong. Untuk TWK/TIU isi kolom{" "}
           <code className="rounded bg-slate-100 px-1">kunci</code> (A–E); untuk TKP isi{" "}
           <code className="rounded bg-slate-100 px-1">bobot_a</code> … <code className="rounded bg-slate-100 px-1">bobot_e</code>{" "}
           (1–5, minimal satu bernilai 5). Gambar PNG/JPG boleh ditempel langsung di sel{" "}

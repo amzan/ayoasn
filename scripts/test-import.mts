@@ -376,10 +376,30 @@ await test("sel berisi error Excel (#VALUE!) ditolak, bukan dianggap kosong", as
   const res = await editBank((s, col) => { s.getCell(`${col("gambar")}2`).value = { error: "#VALUE!" } as ExcelJS.CellErrorValue; });
   assert.match(res.errors[0].messages.join(" "), /gambar berisi error Excel/);
 });
-await test("template import biasa bukan file bank soal & ditolak karena tanpa kolom paket", async () => {
-  const { records } = await readImportFile(bufOf(await buildXlsxTemplate()), "t.xlsx");
-  assert.equal(isBankFile(records), false);
-  assert.deepEqual(parseBankRecords(records, P).missingColumns, ["paket"]);
+await test("template import: kolom sama dengan unduhan bank soal, tetapi tidak dianggap file bank soal", async () => {
+  const headerOf = async (b: Uint8Array) => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bufOf(b));
+    return (wb.getWorksheet("Soal")!.getRow(1).values as string[]).slice(1);
+  };
+  const xlsx = await buildXlsxTemplate(P.map((p) => ({ label: packageLabels(P).get(p.id)!, slug: p.slug })));
+  const columns = await headerOf(await buildBankWorkbook(BANK));
+  assert.deepEqual(await headerOf(xlsx), columns);
+  assert.equal(buildCsvTemplate().replace("\uFEFF", "").split("\r\n")[0], columns.join(","));
+
+  const { records, exportedAt } = await readImportFile(bufOf(xlsx), "t.xlsx");
+  assert.deepEqual([isBankFile(records), exportedAt], [false, null]);
+  records[0].values.paket = "Tryout SKD 1 | twk-tiu";
+  const parsed = parseBankRecords(records, P, false);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.rows.map((r) => [r.id, r.package_ids.length, r.difficulty, r.is_active]), [
+    [null, 2, "sedang", true], [null, 0, "sedang", true], [null, 0, "sedang", true],
+  ]);
+});
+await test("template lama tanpa kolom paket tetap bisa diimpor, tetapi ditolak di ganti massal", async () => {
+  const old = await readSpreadsheet(enc("subtes,soal,opsi_a,opsi_b,kunci\nTWK,x,a,b,A"), "x.csv");
+  assert.deepEqual(parseBankRecords(old, P, false).rows.map((r) => [r.package_ids, r.difficulty, r.is_active]), [[[], null, null]]);
+  assert.deepEqual(parseBankRecords(old, P).missingColumns, ["paket"]);
 });
 
 console.log("\nValidasi per baris");

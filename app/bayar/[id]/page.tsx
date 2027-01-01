@@ -9,7 +9,8 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/lib/auth";
 import { messageForCode } from "@/lib/errors";
 import { syncPendingOrders } from "@/lib/mayar";
-import { rupiah } from "@/lib/payments";
+import { formatEventDate, formatEventTime } from "@/lib/events";
+import { BUNDLE_EVENTS, type BundleEvent, openBundleEvents, rupiah } from "@/lib/payments";
 import { type PublicPackage, totalQuestions } from "@/lib/public-packages";
 import { createClient } from "@/lib/supabase/server";
 import { applyVoucher, payWithMayar, removeVoucher } from "../actions";
@@ -57,7 +58,7 @@ async function Payment({
       .select(
         "id, amount, discount_amount, voucher_code, voucher_discount_amount, status, created_at, paid_at, confirmed_at, " +
           `package:packages(${PACKAGE_DETAIL}), ` +
-          `bundle:bundles(title, grants_new_packages, bundle_packages(package:packages(${PACKAGE_DETAIL}))), ` +
+          `bundle:bundles(title, grants_new_packages, bundle_packages(package:packages(${PACKAGE_DETAIL})), ${BUNDLE_EVENTS}), ` +
           "voucher:vouchers(user_id, ends_at)",
       )
       .eq("id", id)
@@ -84,7 +85,7 @@ async function Payment({
     confirmed_at: string | null;
     package: PackageDetail | null;
     // package null = paket belum terbit (disembunyikan RLS).
-    bundle: { title: string; grants_new_packages: boolean; bundle_packages: { package: PackageDetail | null }[] } | null;
+    bundle: { title: string; grants_new_packages: boolean; bundle_packages: { package: PackageDetail | null }[]; bundle_events: unknown } | null;
     voucher: { user_id: string | null; ends_at: string } | null;
   };
   const availableVouchers = (activeVouchersData ?? []) as {
@@ -105,7 +106,14 @@ async function Payment({
   const orderNo = order.id.slice(0, 8).toUpperCase();
   const item = order.bundle ? `${order.bundle.title} ${rupiah(order.amount)}` : (order.package?.title ?? "Paket tryout");
 
+  const events = openBundleEvents(order.bundle?.bundle_events);
+
   if (order.status === "paid") {
+    // Hanya acara yang benar-benar sudah diikuti (pilihan admin bisa berubah setelah order lunas).
+    const { data: regs } = events.length
+      ? await supabase.from("event_registrations").select("event_id").eq("user_id", user.id).in("event_id", events.map((e) => e.id))
+      : { data: [] };
+    const joined = events.filter((e) => regs?.some((r) => r.event_id === e.id));
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
         <p className="mx-auto grid size-12 place-items-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</p>
@@ -113,6 +121,21 @@ async function Payment({
         <p className="mt-2 text-sm text-slate-600">
           {item} sudah aktif di akunmu dan bisa diakses selamanya.
         </p>
+        {joined.length > 0 && (
+          <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 p-4 text-left text-sm">
+            <p className="font-bold">Kamu terdaftar di Tryout Akbar</p>
+            <ul className="mt-2 space-y-2">
+              {joined.map((e) => (
+                <li key={e.id}>
+                  <Link href={`/toakbar?batch=${encodeURIComponent(e.id)}`} className="font-semibold text-brand-700 underline">
+                    {e.title}
+                  </Link>
+                  <p className="text-xs text-slate-600">{eventSchedule(e)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <EbookBonus />
         <Link href="/dashboard" className="mt-6 block rounded-lg bg-brand-600 py-2.5 font-semibold text-white hover:bg-brand-700">
           Mulai tryout
@@ -174,7 +197,7 @@ async function Payment({
       />
       <p className="mt-1 text-xs text-slate-500">No. order {orderNo}</p>
 
-      <ProductDetail packages={packages} isBundle={order.bundle !== null} includesNew={order.bundle?.grants_new_packages ?? false} />
+      <ProductDetail packages={packages} isBundle={order.bundle !== null} includesNew={order.bundle?.grants_new_packages ?? false} events={events} />
 
       <section className="mt-5 rounded-xl border border-brand-200 bg-brand-50/50 p-4 text-sm">
         <p className="font-bold text-slate-900">Kode Voucher</p>
@@ -373,7 +396,20 @@ function Amount({
 }
 
 /** Isi produk yang dibayar: satu tryout, atau semua tryout di dalam bundel. */
-function ProductDetail({ packages, isBundle, includesNew }: { packages: PackageDetail[]; isBundle: boolean; includesNew: boolean }) {
+const eventSchedule = (e: BundleEvent) =>
+  `${formatEventDate(e.starts_at)}, ${formatEventTime(e.starts_at)}–${formatEventTime(e.ends_at)} WIB`;
+
+function ProductDetail({
+  packages,
+  isBundle,
+  includesNew,
+  events,
+}: {
+  packages: PackageDetail[];
+  isBundle: boolean;
+  includesNew: boolean;
+  events: BundleEvent[];
+}) {
   if (packages.length === 0) return null;
   return (
     <section className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
@@ -399,6 +435,11 @@ function ProductDetail({ packages, isBundle, includesNew }: { packages: PackageD
         <li>✓ Akses selamanya setelah pembayaran diterima</li>
         <li>✓ Nilai otomatis, pembahasan soal, dan peringkat</li>
         {includesNew && <li>✓ Termasuk tryout yang ditambahkan ke paket ini nanti</li>}
+        {events.map((e) => (
+          <li key={e.id}>
+            ✓ Otomatis terdaftar di {e.title} ({eventSchedule(e)})
+          </li>
+        ))}
       </ul>
     </section>
   );

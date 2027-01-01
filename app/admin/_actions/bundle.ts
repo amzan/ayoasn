@@ -23,6 +23,9 @@ export async function saveBundle(bundleId: string | null, formData: FormData): P
   const ids = z.array(z.uuid()).safeParse(formData.getAll("package_id"));
   if (!ids.success) return fail("Pilihan paket tidak valid.");
 
+  const eventIds = z.array(z.string().max(100)).safeParse(formData.getAll("event_id"));
+  if (!eventIds.success) return fail("Pilihan Tryout Akbar tidak valid.");
+
   const isActive = formData.get("is_active") === "on";
   const grantsNew = formData.get("grants_new_packages") === "on";
 
@@ -34,6 +37,7 @@ export async function saveBundle(bundleId: string | null, formData: FormData): P
     p_package_ids: ids.data,
     p_is_active: isActive,
     p_grants_new_packages: grantsNew,
+    p_event_ids: eventIds.data,
   });
   if (error) return fail(error);
   revalidatePath("/");

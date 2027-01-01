@@ -4,6 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/ActionForm";
 import { Badge, Card, EmptyState, Field, inputClass, Notice, PageHeader } from "@/components/admin/ui";
 import { listPackagesBrief } from "@/lib/admin/queries";
 import { requireAdmin } from "@/lib/auth";
+import { type EventBatch, formatEventDate, listToAkbarBatches } from "@/lib/events";
 import { BUNDLE_ID, HEMAT_BUNDLE_ID } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { deleteBundle, saveBundle } from "../_actions/bundle";
@@ -18,6 +19,7 @@ interface AdminBundleRow {
   is_active: boolean;
   grants_new_packages: boolean;
   bundle_packages: { package_id: string }[];
+  bundle_events: { event_id: string }[];
 }
 
 const BUILTIN_NOTES: Record<string, string> = {
@@ -29,12 +31,18 @@ const BUILTIN_NOTES: Record<string, string> = {
 function BundleForm({
   bundle,
   packages,
+  batches,
 }: {
   bundle: AdminBundleRow | null;
   packages: Awaited<ReturnType<typeof listPackagesBrief>>;
+  batches: EventBatch[];
 }) {
   const key = bundle?.id ?? "new";
   const selected = new Set(bundle?.bundle_packages.map((p) => p.package_id) ?? []);
+  const selectedEvents = new Set(bundle?.bundle_events.map((e) => e.event_id) ?? []);
+  const ended = (b: EventBatch) => new Date(b.ends_at) <= new Date();
+  // Batch yang sudah berakhir hanya tampil bila masih terpilih.
+  const choices = batches.filter((b) => !ended(b) || selectedEvents.has(b.id));
 
   return (
     <ActionForm action={saveBundle.bind(null, bundle?.id ?? null)} className="space-y-4">
@@ -125,6 +133,40 @@ function BundleForm({
         )}
       </fieldset>
 
+      <fieldset>
+        <legend className="mb-1 text-sm font-medium text-slate-700">Pembeli otomatis terdaftar di Tryout Akbar</legend>
+        <p className="mb-2 text-xs text-slate-500">
+          Berlaku untuk pembayaran yang lunas setelah disimpan, sebelum acara berakhir. Bila kuota penuh, kuota bertambah
+          otomatis untuk pembeli.
+        </p>
+        {choices.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Belum ada Tryout Akbar yang akan datang. Tambahkan batch di menu Tryout Akbar.
+          </p>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {choices.map((b) => (
+              <li key={b.id}>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 has-checked:border-brand-400 has-checked:bg-brand-50">
+                  <input
+                    type="checkbox"
+                    name="event_id"
+                    value={b.id}
+                    defaultChecked={selectedEvents.has(b.id)}
+                    className="size-4 accent-brand-600"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{b.title}</span>
+                    <span className="block text-xs text-slate-500">{formatEventDate(b.starts_at)}</span>
+                  </span>
+                  {ended(b) && <Badge tone="slate">Berakhir</Badge>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+
       <SubmitButton pendingText={bundle ? "Menyimpan…" : "Menambahkan…"}>
         {bundle ? "Simpan perubahan" : "Tambah bundel"}
       </SubmitButton>
@@ -135,11 +177,12 @@ function BundleForm({
 export default async function BundlePage() {
   await requireAdmin();
   const supabase = await createClient();
-  const [packages, { data, error }] = await Promise.all([
+  const [packages, batches, { data, error }] = await Promise.all([
     listPackagesBrief(supabase),
+    listToAkbarBatches(supabase),
     supabase
       .from("bundles")
-      .select("id, title, description, price, is_active, grants_new_packages, bundle_packages(package_id)")
+      .select("id, title, description, price, is_active, grants_new_packages, bundle_packages(package_id), bundle_events(event_id)")
       .order("created_at"),
   ]);
   const bundles = (data ?? []) as AdminBundleRow[];
@@ -160,7 +203,7 @@ export default async function BundlePage() {
               <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Tutup</span>
             </summary>
             <div className="mt-4 border-t border-slate-100 pt-4">
-              <BundleForm bundle={null} packages={packages} />
+              <BundleForm bundle={null} packages={packages} batches={batches} />
             </div>
           </details>
         </Card>
@@ -187,7 +230,7 @@ export default async function BundlePage() {
                 </ActionButton>
               </div>
               {note && <p className="mb-4 text-sm text-slate-500">{note}</p>}
-              <BundleForm bundle={bundle} packages={packages} />
+              <BundleForm bundle={bundle} packages={packages} batches={batches} />
             </Card>
           );
         })}

@@ -231,6 +231,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
               </p>
               <p className="text-sm text-brand-100">
                 Akses {bundle.packageIds.size} paket soal premium seumur hidup, lengkap dengan peringkat.
+                {bundle.events.length > 0 && ` Otomatis terdaftar di ${bundle.events.map((e) => e.title).join(" & ")}.`}
               </p>
             </div>
             <form action={buyBundle}>
@@ -248,6 +249,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
               </p>
               <p className="text-sm text-slate-600">
                 Akses {hemat.packageIds.size} tryout premium seumur hidup, lengkap dengan peringkat.
+                {hemat.events.length > 0 && ` Otomatis terdaftar di ${hemat.events.map((e) => e.title).join(" & ")}.`}
               </p>
             </div>
             <form action={buyHematBundle}>

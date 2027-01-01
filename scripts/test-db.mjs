@@ -1512,6 +1512,41 @@ await test("paket hemat: hanya isi saat membeli; isi diganti tidak menambah akse
   assert.equal((await rpc(H, "create_order", { p_bundle_id: BUNDLE })).amount, 49000);
 });
 
+await test("bundel + Tryout Akbar: pembeli otomatis terdaftar, kuota penuh tidak menolak, acara berakhir dilewati", async () => {
+  const HEMAT = "30000000-0000-4000-8000-000000000002";
+  const B = ["a0000000-0000-4000-8000-0000000000c1", "a0000000-0000-4000-8000-0000000000c2"];
+  await db.exec(`
+    insert into auth.users (id, email) values ('${B[0]}', 'c1@example.test'), ('${B[1]}', 'c2@example.test');
+    insert into public.events (id, title, package_slug, starts_at, ends_at, quota, series, batch_number) values
+      ('hemat-nanti', 'Nanti', 'hemat-nanti', now() + interval '1 day', now() + interval '2 days', 1, 'uji', 11),
+      ('hemat-lewat', 'Lewat', 'hemat-lewat', now() - interval '2 days', now() - interval '1 day', 9, 'uji', 12),
+      ('hemat-lain', 'Lain', 'hemat-lain', now() + interval '1 day', now() + interval '2 days', 9, 'uji', 13);`);
+  const save = (uid, events) => rpc(uid, "admin_save_bundle", {
+    p_bundle_id: HEMAT, p_title: "Paket Hemat Tryout", p_description: "", p_price: 35000, p_package_ids: [PREMIUM], p_event_ids: events });
+  const chosen = async () => (await asAnon((tx) =>
+    tx.query(`select event_id from public.bundle_events where bundle_id = $1 order by 1`, [HEMAT]))).rows.map((r) => r.event_id);
+  const regs = async (uid) => (await db.query(
+    `select event_id from public.event_registrations where user_id = $1 order by 1`, [uid])).rows.map((r) => r.event_id);
+  const buy = async (uid) => {
+    const o = await rpc(uid, "create_order", { p_bundle_id: HEMAT });
+    assert.deepEqual(await regs(uid), [], "terdaftar sebelum membayar");
+    await fulfill(o.id, o.amount);
+    await fulfill(o.id, o.amount); // webhook ganda
+  };
+  await expectError(save(U1, ["hemat-nanti"]), /FORBIDDEN/);
+  await expectError(asUser(U1, (tx) => tx.query(`insert into public.bundle_events values ($1, 'hemat-lain')`, [HEMAT])), /permission denied/);
+  await save(ADMIN, ["hemat-nanti", "hemat-lewat"]);
+  await saveBundle(ADMIN, HEMAT, 35000, [PREMIUM]); // tanpa p_event_ids: pilihan tetap
+  assert.deepEqual(await chosen(), ["hemat-lewat", "hemat-nanti"]);
+  await buy(B[0]);
+  await buy(B[1]); // kuota 1 sudah penuh
+  assert.deepEqual([await regs(B[0]), await regs(B[1])], [["hemat-nanti"], ["hemat-nanti"]]);
+  assert.equal((await db.query(`select quota from public.events where id = 'hemat-nanti'`)).rows[0].quota, 2);
+  await save(ADMIN, []);
+  assert.deepEqual(await chosen(), []);
+  assert.deepEqual(await regs(B[0]), ["hemat-nanti"], "pendaftaran pembeli lama hilang");
+});
+
 console.log("\nMedia Sosial");
 await test("admin_save_social_links: hanya admin, wajib https, kosong = null, dibaca anon", async () => {
   await expectError(

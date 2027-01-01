@@ -350,6 +350,9 @@ async function Plans() {
             )}
             <ul className={`mt-4 flex-1 space-y-2 text-sm ${featured ? "text-brand-50" : "text-slate-700"}`}>
               {b.packageIds.size > 0 && <Check>Akses {b.packageIds.size} paket tryout</Check>}
+              {b.events.map((e) => (
+                <Check key={e.id}>Otomatis terdaftar di {e.title}</Check>
+              ))}
               <Check>Simulasi CAT seperti asli</Check>
               <Check>Fitur peringkat</Check>
               <Check>Akses soal seumur hidup</Check>

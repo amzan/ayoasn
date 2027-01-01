@@ -83,6 +83,10 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
           </div>
         </section>
 
+        <Suspense fallback={null}>
+          <BundleBenefits searchParams={searchParams} />
+        </Suspense>
+
         <section className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="text-2xl font-bold">Cara ikut</h2>
           <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-slate-100" />}>
@@ -216,6 +220,100 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
       {/* Tombol mulai muncul sendiri saat acara dibuka. */}
       {ev.phase === "upcoming" && <LiveRefresh at={ev.starts_at} />}
     </Card>
+  );
+}
+
+/** Keuntungan membeli paket untuk ikut acara khusus pembeli; disembunyikan bagi yang sudah terdaftar. */
+async function BundleBenefits({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
+  const params = await searchParams;
+  const { ev, access } = await loadEvent(typeof params.batch === "string" ? params.batch : undefined);
+  if (!ev || !access.bundleOnly || access.forSale.length === 0 || ev.phase === "ended" || ev.me?.registered) return null;
+  const flash = resolveActiveFlashSale(await getFlashSaleSettings());
+  const sale = (n: number) => (flash ? applyFlashSale(n, flash.discountPercent) : n);
+  const names = access.forSale.map((b) => b.title).join(" atau ");
+
+  const benefits = [
+    {
+      t: `Otomatis terdaftar di ${ev.title}`,
+      b: `Begitu pembayaran lunas, kursimu aman. Acaranya ${formatEventDate(ev.starts_at)}, pukul ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB.`,
+    },
+    { t: "Peringkat langsung se-Indonesia", b: "Lihat posisimu di antara semua peserta Tryout Akbar selama acara berlangsung." },
+    { t: "Tryout premium seumur hidup", b: "Semua tryout di dalam paket bisa dikerjakan kapan saja, tanpa batas waktu akses." },
+    { t: "Pembahasan setiap soal", b: "Nilai TWK, TIU, dan TKP dihitung otomatis, lengkap dengan pembahasan setelah selesai." },
+    ...(ev.discount_percent > 0 && ev.discount_until
+      ? [
+          {
+            t: `Diskon ${ev.discount_percent}% untuk pembelian berikutnya`,
+            b: `Aktif otomatis setelah menyelesaikan Tryout Akbar, sampai ${formatEventDate(ev.discount_until)}.`,
+          },
+        ]
+      : []),
+    { t: "Bonus Catatan SKD CPNS 2026", b: "Ebook materi dan template Excel pencatat kemajuan, bisa langsung diunduh setelah lunas." },
+  ];
+
+  return (
+    <section aria-labelledby="benefit-heading" className="border-b border-accent-200 bg-accent-50">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-14 lg:grid-cols-[1.4fr_1fr] lg:items-start">
+        <div>
+          <h2 id="benefit-heading" className="text-2xl font-bold text-brand-900">
+            Beli {names}, langsung ikut {ev.title}
+          </h2>
+          <ul className="mt-6 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            {benefits.map((x) => (
+              <li key={x.t} className="flex gap-3">
+                <span
+                  aria-hidden
+                  className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700"
+                >
+                  ✓
+                </span>
+                <div>
+                  <h3 className="font-semibold text-slate-900">{x.t}</h3>
+                  <p className="mt-1 text-sm text-slate-600">{x.b}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-4">
+          {access.forSale.map((b) => {
+            const price = sale(b.price);
+            // Pembanding harga hanya bila semua isinya memang dijual satuan dan totalnya lebih mahal.
+            const separately = b.tryouts.every((t) => t.price) ? sale(b.tryouts.reduce((n, t) => n + (t.price ?? 0), 0)) : 0;
+            return (
+              <div key={b.id} className="rounded-2xl border border-accent-200 bg-white p-5 shadow-sm">
+                <h3 className="font-semibold">{b.title}</h3>
+                <p className="mt-1 text-3xl font-extrabold text-slate-900">{rupiah(price)}</p>
+                {separately > price && (
+                  <p className="mt-1 text-sm text-slate-600">
+                    Kalau dibeli satuan: <s>{rupiah(separately)}</s>
+                  </p>
+                )}
+                <p className="mt-4 text-sm font-semibold">Yang kamu dapat:</p>
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  <li className="font-semibold text-brand-700">✓ {ev.title}</li>
+                  {b.tryouts.map((t) => (
+                    <li key={t.title}>✓ {t.title}</li>
+                  ))}
+                  {b.grantsNewPackages && <li>✓ Tryout yang ditambahkan ke paket ini nanti</li>}
+                </ul>
+              </div>
+            );
+          })}
+          {ev.me ? (
+            <BundleAccess eventId={ev.id} access={access} />
+          ) : (
+            <Link
+              href={`/login?next=${encodeURIComponent(`/toakbar?batch=${ev.id}`)}`}
+              className="block rounded-xl bg-brand-600 px-5 py-3 text-center font-bold text-white hover:bg-brand-700"
+            >
+              Masuk untuk membeli
+            </Link>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 

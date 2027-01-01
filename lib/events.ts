@@ -50,26 +50,63 @@ export interface EventAccess {
   /** Semua bundel yang terhubung, termasuk yang sudah tidak dijual. */
   bundleIds: string[];
   /** Bundel yang masih dijual. */
-  forSale: { id: string; title: string; price: number }[];
+  forSale: {
+    id: string;
+    title: string;
+    price: number;
+    grantsNewPackages: boolean;
+    /** Tryout di dalam bundel, tanpa paket acara. price null = tidak dijual satuan. */
+    tryouts: { title: string; price: number | null }[];
+  }[];
 }
 
 /** Syarat ikut acara (migrasi 20270101000062_toakbar_bundle_only.sql). */
 export async function getEventAccess(supabase: Client, id: string): Promise<EventAccess> {
   const { data, error } = await supabase
     .from("events")
-    .select("bundle_only, bundle_events(bundle_id, bundle:bundles(id, title, price, is_active))")
+    .select(
+      "bundle_only, bundle_events(bundle_id, bundle:bundles(id, title, price, is_active, grants_new_packages, " +
+        "bundle_packages(package:packages(title, price, is_event, is_published))))",
+    )
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error("Gagal memuat syarat acara.");
   // bundle null = bundel nonaktif (disembunyikan RLS dari peserta).
-  const rows = (data?.bundle_events ?? []) as unknown as {
-    bundle_id: string;
-    bundle: { id: string; title: string; price: number; is_active: boolean } | null;
-  }[];
+  const event = data as unknown as {
+    bundle_only: boolean;
+    bundle_events: {
+      bundle_id: string;
+      bundle: {
+        id: string;
+        title: string;
+        price: number;
+        is_active: boolean;
+        grants_new_packages: boolean;
+        bundle_packages: {
+          package: { title: string; price: number | null; is_event: boolean; is_published: boolean } | null;
+        }[];
+      } | null;
+    }[];
+  } | null;
+  const rows = event?.bundle_events ?? [];
   return {
-    bundleOnly: Boolean(data?.bundle_only),
+    bundleOnly: Boolean(event?.bundle_only),
     bundleIds: rows.map((r) => r.bundle_id),
-    forSale: rows.flatMap((r) => (r.bundle?.is_active ? [r.bundle] : [])).sort((a, b) => a.price - b.price),
+    forSale: rows
+      .flatMap(({ bundle: b }) =>
+        b?.is_active
+          ? {
+              id: b.id,
+              title: b.title,
+              price: b.price,
+              grantsNewPackages: b.grants_new_packages,
+              tryouts: b.bundle_packages
+                .flatMap(({ package: p }) => (p?.is_published && !p.is_event ? { title: p.title, price: p.price } : []))
+                .sort((x, y) => x.title.localeCompare(y.title, "id", { numeric: true })),
+            }
+          : [],
+      )
+      .sort((a, b) => a.price - b.price),
   };
 }
 

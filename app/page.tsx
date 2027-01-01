@@ -483,6 +483,13 @@ async function Packages() {
                 Kerjakan
               </Link>
             )}
+            <Link
+              href={`/tryout/${p.slug}`}
+              aria-label={`Detail ${p.title}`}
+              className="self-center font-medium text-brand-600 hover:underline"
+            >
+              Detail
+            </Link>
             <Link href={`/peringkat/${p.id}`} className="self-center font-medium text-brand-600 hover:underline">
               Peringkat
             </Link>

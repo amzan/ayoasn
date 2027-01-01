@@ -73,9 +73,14 @@ export function TryoutCard({
           </button>
         </form>
       )}
-      <Link href={`/peringkat/${p.id}`} className="mt-2 text-center text-xs font-medium text-brand-600 hover:underline">
-        Lihat peringkat
-      </Link>
+      <div className="mt-2 flex justify-center gap-4 text-xs font-medium text-brand-600">
+        <Link href={`/tryout/${p.slug}`} aria-label={`Detail ${p.title}`} className="hover:underline">
+          Detail
+        </Link>
+        <Link href={`/peringkat/${p.id}`} className="hover:underline">
+          Lihat peringkat
+        </Link>
+      </div>
     </li>
   );
 }

@@ -21,6 +21,7 @@ import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
 import { formatEventDate, formatEventTime, getEventAccess, getEventStatus, listToAkbarBatches, TO_AKBAR_ID, toWibInput } from "@/lib/events";
+import { rupiah } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 import { autofillPackage, setPackagePublished } from "../_actions/packages";
 import { createNextToAkbarBatch, createToAkbarPackage, saveToAkbarSettings } from "../_actions/events";
@@ -98,6 +99,8 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
   const start = toWibInput(ev.starts_at);
   const end = toWibInput(ev.ends_at);
   const until = toWibInput(ev.discount_until);
+  const pricingBundle = access.forSale[0] ?? null;
+  const earlyUntil = toWibInput(pricingBundle?.earlyBirdUntil ?? null);
   const phase = PHASE[ev.phase];
   const { total: totalParticipants = 0, participants = [] } = (regData ?? {}) as {
     total?: number;
@@ -280,6 +283,68 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
             {access.bundleOnly && access.forSale.length === 0 && (
               <div className="mt-3">
                 <Notice tone="error">Belum ada paket aktif yang terhubung, jadi belum ada yang bisa ikut batch ini.</Notice>
+              </div>
+            )}
+
+            {pricingBundle && (
+              <div className="mt-6 border-t border-slate-100 pt-5">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <h2 className="font-semibold">Harga Paket ({pricingBundle.title})</h2>
+                  <Badge tone={pricingBundle.earlyBirdActive ? "amber" : "green"}>
+                    {pricingBundle.earlyBirdActive
+                      ? `Early Bird aktif: ${rupiah(pricingBundle.price)}`
+                      : `Harga normal aktif: ${rupiah(pricingBundle.price)}`}
+                  </Badge>
+                </div>
+                <p className="mb-4 text-sm text-slate-500">
+                  Atur harga Early Bird beserta batas waktunya (WIB). Setelah batas waktu lewat, harga otomatis berubah ke
+                  harga normal tanpa perlu mengubah manual. Kosongkan harga Early Bird untuk menonaktifkan.
+                </p>
+                <input type="hidden" name="bundle_pricing_bundle_id" value={pricingBundle.id} />
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <Field label="Harga Early Bird (Rp)" htmlFor="bundle_early_bird_price">
+                    <input
+                      id="bundle_early_bird_price"
+                      name="bundle_early_bird_price"
+                      type="number"
+                      min={1000}
+                      step={500}
+                      defaultValue={pricingBundle.earlyBirdPrice ?? ""}
+                      placeholder="Contoh: 15000"
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Early Bird sampai tanggal" htmlFor="bundle_early_bird_date">
+                    <input
+                      id="bundle_early_bird_date"
+                      name="bundle_early_bird_date"
+                      type="date"
+                      defaultValue={earlyUntil.date}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Jam (WIB)" htmlFor="bundle_early_bird_time">
+                    <input
+                      id="bundle_early_bird_time"
+                      name="bundle_early_bird_time"
+                      type="time"
+                      defaultValue={earlyUntil.time || "23:59"}
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label="Harga normal setelahnya (Rp)" htmlFor="bundle_regular_price">
+                    <input
+                      id="bundle_regular_price"
+                      name="bundle_regular_price"
+                      type="number"
+                      min={1000}
+                      step={500}
+                      required
+                      defaultValue={pricingBundle.regularPrice}
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
               </div>
             )}
 

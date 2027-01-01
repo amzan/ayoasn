@@ -1,4 +1,5 @@
 // Acara tryout (lihat migrasi 20261215000027_tryout_akbar.sql & 20261221000040_toakbar_batches.sql).
+import { resolveBundlePrice } from "@/lib/payments";
 import type { createClient } from "@/lib/supabase/server";
 
 /** ID bawaan Batch #1 Tryout Akbar 2026. */
@@ -54,6 +55,10 @@ export interface EventAccess {
     id: string;
     title: string;
     price: number;
+    regularPrice: number;
+    earlyBirdPrice: number | null;
+    earlyBirdUntil: string | null;
+    earlyBirdActive: boolean;
     grantsNewPackages: boolean;
     /** Tryout di dalam bundel, tanpa paket acara. price null = tidak dijual satuan. */
     tryouts: { title: string; price: number | null }[];
@@ -65,7 +70,7 @@ export async function getEventAccess(supabase: Client, id: string): Promise<Even
   const { data, error } = await supabase
     .from("events")
     .select(
-      "bundle_only, bundle_events(bundle_id, bundle:bundles(id, title, price, is_active, grants_new_packages, " +
+      "bundle_only, bundle_events(bundle_id, bundle:bundles(id, title, price, early_bird_price, early_bird_until, is_active, grants_new_packages, " +
         "bundle_packages(package:packages(title, price, is_event, is_published))))",
     )
     .eq("id", id)
@@ -80,6 +85,8 @@ export async function getEventAccess(supabase: Client, id: string): Promise<Even
         id: string;
         title: string;
         price: number;
+        early_bird_price: number | null;
+        early_bird_until: string | null;
         is_active: boolean;
         grants_new_packages: boolean;
         bundle_packages: {
@@ -93,19 +100,23 @@ export async function getEventAccess(supabase: Client, id: string): Promise<Even
     bundleOnly: Boolean(event?.bundle_only),
     bundleIds: rows.map((r) => r.bundle_id),
     forSale: rows
-      .flatMap(({ bundle: b }) =>
-        b?.is_active
-          ? {
-              id: b.id,
-              title: b.title,
-              price: b.price,
-              grantsNewPackages: b.grants_new_packages,
-              tryouts: b.bundle_packages
-                .flatMap(({ package: p }) => (p?.is_published && !p.is_event ? { title: p.title, price: p.price } : []))
-                .sort((x, y) => x.title.localeCompare(y.title, "id", { numeric: true })),
-            }
-          : [],
-      )
+      .flatMap(({ bundle: b }) => {
+        if (!b?.is_active) return [];
+        const { price, earlyBirdActive } = resolveBundlePrice(b.price, b.early_bird_price, b.early_bird_until);
+        return {
+          id: b.id,
+          title: b.title,
+          price,
+          regularPrice: b.price,
+          earlyBirdPrice: b.early_bird_price,
+          earlyBirdUntil: b.early_bird_until,
+          earlyBirdActive,
+          grantsNewPackages: b.grants_new_packages,
+          tryouts: b.bundle_packages
+            .flatMap(({ package: p }) => (p?.is_published && !p.is_event ? { title: p.title, price: p.price } : []))
+            .sort((x, y) => x.title.localeCompare(y.title, "id", { numeric: true })),
+        };
+      })
       .sort((a, b) => a.price - b.price),
   };
 }

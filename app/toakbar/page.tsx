@@ -165,8 +165,7 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
         <div>
           <dt className="text-slate-500">Peserta terdaftar</dt>
           <dd className="text-lg font-bold tabular-nums text-slate-900">
-            {ev.registered.toLocaleString("id-ID")}
-            {!access.bundleOnly && `/${ev.quota.toLocaleString("id-ID")}`}
+            {ev.registered.toLocaleString("id-ID")}/{ev.quota.toLocaleString("id-ID")}
           </dd>
         </div>
         <div>
@@ -284,7 +283,17 @@ async function BundleBenefits({ searchParams }: { searchParams: PageProps<"/toak
             return (
               <div key={b.id} className="rounded-2xl border border-accent-200 bg-white p-5 shadow-sm">
                 <h3 className="font-semibold">{b.title}</h3>
-                <p className="mt-1 text-3xl font-extrabold text-slate-900">{rupiah(price)}</p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                  <p className="text-3xl font-extrabold text-slate-900">{rupiah(price)}</p>
+                  {!flash && b.earlyBirdActive && b.regularPrice > price && (
+                    <>
+                      <span className="text-sm text-slate-400 line-through">{rupiah(b.regularPrice)}</span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                        Early Bird
+                      </span>
+                    </>
+                  )}
+                </div>
                 {separately > price && (
                   <p className="mt-1 text-sm text-slate-600">
                     Kalau dibeli satuan: <s>{rupiah(separately)}</s>

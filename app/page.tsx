@@ -344,6 +344,16 @@ async function Plans() {
                   </span>
                 </>
               )}
+              {!flash && b.earlyBirdActive && b.regularPrice > finalPrice && (
+                <>
+                  <span className={`text-sm line-through ${featured ? "text-brand-200" : "text-slate-400"}`}>
+                    {rupiah(b.regularPrice)}
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                    Early Bird
+                  </span>
+                </>
+              )}
             </div>
             {b.description && (
               <p className={`mt-2 text-sm ${featured ? "text-brand-100" : "text-slate-600"}`}>{b.description}</p>

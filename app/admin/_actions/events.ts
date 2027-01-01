@@ -1,7 +1,8 @@
 "use server";
 
-import { refresh, revalidateTag } from "next/cache";
+import { refresh, revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { fail, forbidden, getAdminClient, str } from "@/lib/admin/server";
 import type { ActionResult } from "@/lib/admin/types";
 import { fromWibInput } from "@/lib/events";
@@ -32,6 +33,38 @@ export async function saveToAkbarSettings(eventId: string, formData: FormData): 
     p_bundle_only: formData.get("bundle_only") === "on",
   });
   if (error) return fail(error);
+
+  const bundleId = str(formData, "bundle_pricing_bundle_id");
+  if (bundleId) {
+    if (!z.uuid().safeParse(bundleId).success) return fail("Bundel tidak valid.");
+    const regularPrice = Number(str(formData, "bundle_regular_price"));
+    const earlyRaw = str(formData, "bundle_early_bird_price");
+    const earlyPrice = earlyRaw && Number(earlyRaw) > 0 ? Number(earlyRaw) : null;
+    if (!Number.isInteger(regularPrice) || regularPrice < 1000) {
+      return fail("Harga normal bundel minimal Rp1.000.");
+    }
+    if (earlyPrice !== null && (!Number.isInteger(earlyPrice) || earlyPrice < 1000)) {
+      return fail("Harga early bird minimal Rp1.000 (atau kosongkan untuk menonaktifkan).");
+    }
+    const earlyUntil =
+      earlyPrice !== null
+        ? fromWibInput(str(formData, "bundle_early_bird_date"), str(formData, "bundle_early_bird_time") || "23:59")
+        : null;
+    if (earlyPrice !== null && !earlyUntil) {
+      return fail("Isi tanggal dan jam batas berlaku harga early bird.");
+    }
+    const { error: bundleErr } = await admin.supabase.rpc("admin_save_bundle_early_bird", {
+      p_bundle_id: bundleId,
+      p_regular_price: regularPrice,
+      p_early_bird_price: earlyPrice,
+      p_early_bird_until: earlyUntil,
+    });
+    if (bundleErr) return fail(bundleErr);
+    revalidatePath("/");
+    revalidatePath("/toakbar");
+    revalidatePath("/dashboard");
+  }
+
   refresh();
   return { ok: true, message: "Pengaturan Tryout Akbar tersimpan." };
 }

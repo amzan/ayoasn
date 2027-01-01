@@ -6,13 +6,18 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ToAkbarCountdown } from "@/components/ToAkbarCountdown";
+import { getSessionUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
 import { messageForCode } from "@/lib/errors";
+import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
+import { rupiah } from "@/lib/payments";
 import {
+  type EventAccess,
   type EventBatch,
   type EventStatus,
   formatEventDate,
   formatEventTime,
+  getEventAccess,
   getEventStatus,
   listToAkbarBatches,
   TO_AKBAR_ID,
@@ -20,13 +25,14 @@ import {
 import type { Leaderboard } from "@/lib/exam/types";
 import { pageMeta } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+import { buyBundleById } from "../bayar/actions";
 import { startExam } from "../ujian/actions";
 import { registerToAkbar } from "./actions";
 
 export const metadata = pageMeta(
   "/toakbar",
-  "Tryout Akbar 2026: Tes SKD Online Se-Indonesia (Gratis)",
-  "Ikuti Tryout Akbar SKD 2026 se-Indonesia secara online. Gratis, kuota terbatas, peringkat langsung, dan diskon untuk semua tryout setelah mengerjakan.",
+  "Tryout Akbar SKD: Tes SKD Online Se-Indonesia",
+  "Ikuti Tryout Akbar SKD se-Indonesia secara online: simulasi CAT 110 soal, peringkat langsung, dan diskon untuk semua tryout setelah mengerjakan.",
 );
 
 /** Satu panggilan RPC per request untuk batch yang dipilih. */
@@ -37,8 +43,8 @@ const loadEvent = cache(async (batchParam?: string) => {
   const batches = await loadBatches();
   const selected = batches.find((b) => b.id === batchParam) ?? batches[batches.length - 1] ?? null;
   const eventId = selected?.id ?? TO_AKBAR_ID;
-  const ev = await getEventStatus(supabase, eventId);
-  return { ev, batches, batchNumber: selected?.batch_number ?? 1 };
+  const [ev, access] = await Promise.all([getEventStatus(supabase, eventId), getEventAccess(supabase, eventId)]);
+  return { ev, access, batches, batchNumber: selected?.batch_number ?? 1 };
 });
 
 const LIVE_REFRESH_MS = 30_000;
@@ -58,7 +64,7 @@ export default function ToAkbarPage({ searchParams }: PageProps<"/toakbar">) {
           <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[1.1fr_1fr]">
             <div>
               <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
-                Gratis · Se-Indonesia · Serial Batch
+                Se-Indonesia · Serial Batch
               </p>
               <h1 className="text-3xl leading-tight font-extrabold sm:text-5xl">Tryout Akbar SKD</h1>
               <p className="mt-2 text-xl font-semibold text-accent-300 sm:text-2xl">Tes SKD Online Se-Indonesia</p>
@@ -129,7 +135,7 @@ async function BatchSwitcher({ searchParams }: { searchParams: PageProps<"/toakb
 async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
   const params = await searchParams;
   const batchParam = typeof params.batch === "string" ? params.batch : undefined;
-  const { ev, batchNumber } = await loadEvent(batchParam);
+  const { ev, access, batchNumber } = await loadEvent(batchParam);
   if (!ev) {
     return <Card>Informasi Tryout Akbar segera hadir.</Card>;
   }
@@ -155,20 +161,25 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
         <div>
           <dt className="text-slate-500">Peserta terdaftar</dt>
           <dd className="text-lg font-bold tabular-nums text-slate-900">
-            {ev.registered.toLocaleString("id-ID")}/{ev.quota.toLocaleString("id-ID")}
+            {ev.registered.toLocaleString("id-ID")}
+            {!access.bundleOnly && `/${ev.quota.toLocaleString("id-ID")}`}
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Sisa kuota</dt>
-          <dd className="text-lg font-bold tabular-nums text-slate-900">{left.toLocaleString("id-ID")} kursi</dd>
+          <dt className="text-slate-500">{access.bundleOnly ? "Syarat ikut" : "Sisa kuota"}</dt>
+          <dd className="text-lg font-bold tabular-nums text-slate-900">
+            {access.bundleOnly ? "Pembeli paket" : `${left.toLocaleString("id-ID")} kursi`}
+          </dd>
         </div>
       </dl>
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-        <div
-          className="h-full rounded-full bg-accent-400"
-          style={{ width: `${Math.min(100, (ev.registered / ev.quota) * 100)}%` }}
-        />
-      </div>
+      {!access.bundleOnly && (
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          <div
+            className="h-full rounded-full bg-accent-400"
+            style={{ width: `${Math.min(100, (ev.registered / ev.quota) * 100)}%` }}
+          />
+        </div>
+      )}
 
       <ToAkbarCountdown phase={ev.phase} startsAt={ev.starts_at} endsAt={ev.ends_at} nowMs={new Date().getTime()} />
 
@@ -184,7 +195,7 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
       )}
 
       <div className="mt-5">
-        <Action ev={ev} full={left === 0} />
+        <Action ev={ev} access={access} full={left === 0} />
       </div>
       {ev.me?.registered && (
         <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-sm">
@@ -208,7 +219,53 @@ async function RegistrationPanel({ searchParams }: { searchParams: PageProps<"/t
   );
 }
 
-function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
+/** Acara khusus pembeli paket: beli bundelnya, atau langsung daftar bila sudah pernah membelinya. */
+async function BundleAccess({ eventId, access }: { eventId: string; access: EventAccess }) {
+  const [supabase, user, flashSettings] = await Promise.all([createClient(), getSessionUser(), getFlashSaleSettings()]);
+  const { data: owned } =
+    user && access.bundleIds.length
+      ? await supabase
+          .from("orders")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("status", "paid")
+          .in("bundle_id", access.bundleIds)
+          .limit(1)
+      : { data: null };
+  const buttonClass =
+    "w-full rounded-xl bg-accent-400 px-5 py-3 font-bold text-brand-900 shadow hover:bg-accent-300 disabled:opacity-60";
+
+  if (owned?.length) {
+    return (
+      <form action={registerToAkbar.bind(null, eventId)} className="space-y-2">
+        <p className="text-sm text-slate-700">Kamu sudah membeli paketnya. Tinggal daftar untuk mengamankan kursimu.</p>
+        <SubmitButton pendingText="Mendaftarkan…" className={buttonClass}>
+          Daftar sekarang
+        </SubmitButton>
+      </form>
+    );
+  }
+  if (access.forSale.length === 0) {
+    return <p className="text-sm text-slate-700">Pendaftaran segera dibuka. Cek lagi halaman ini nanti.</p>;
+  }
+  const flash = resolveActiveFlashSale(flashSettings);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-700">
+        Beli paket di bawah ini untuk ikut. Setelah pembayaran lunas, kamu otomatis terdaftar.
+      </p>
+      {access.forSale.map((b) => (
+        <form key={b.id} action={buyBundleById.bind(null, b.id)}>
+          <SubmitButton pendingText="Membuat pesanan…" className={buttonClass}>
+            Beli {b.title} {rupiah(flash ? applyFlashSale(b.price, flash.discountPercent) : b.price)}
+          </SubmitButton>
+        </form>
+      ))}
+    </div>
+  );
+}
+
+function Action({ ev, access, full }: { ev: EventStatus; access: EventAccess; full: boolean }) {
   const me = ev.me;
   const until = ev.discount_until ? `${formatEventDate(ev.discount_until)} pukul ${formatEventTime(ev.discount_until)} WIB` : null;
 
@@ -255,6 +312,7 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
   }
 
   if (!me.registered) {
+    if (access.bundleOnly) return <BundleAccess eventId={ev.id} access={access} />;
     if (full) return <p className="text-sm font-semibold text-red-700">Maaf, kuota peserta sudah penuh.</p>;
     return (
       <form action={registerToAkbar.bind(null, ev.id)}>
@@ -297,16 +355,21 @@ function Action({ ev, full }: { ev: EventStatus; full: boolean }) {
 async function HowToJoin({ searchParams }: { searchParams: PageProps<"/toakbar">["searchParams"] }) {
   const params = await searchParams;
   const batchParam = typeof params.batch === "string" ? params.batch : undefined;
-  const { ev } = await loadEvent(batchParam);
+  const { ev, access } = await loadEvent(batchParam);
   if (!ev) return null;
   const when = `${formatEventDate(ev.starts_at)}, dibuka pukul ${formatEventTime(ev.starts_at)}–${formatEventTime(ev.ends_at)} WIB`;
   const discount = ev.discount_percent > 0 && ev.discount_until ? ev.discount_percent : 0;
   const steps = [
     { t: "Masuk dengan Google", b: "Login memakai akun Google masing-masing. Satu akun untuk satu peserta." },
-    {
-      t: "Daftar",
-      b: `Klaim kursimu sebelum kuota ${ev.quota.toLocaleString("id-ID")} peserta habis. Pendaftaran gratis.`,
-    },
+    access.bundleOnly
+      ? {
+          t: "Beli paket",
+          b: `${access.forSale.length ? `Beli ${access.forSale.map((b) => b.title).join(" atau ")}` : "Beli paketnya"}. Setelah lunas, kamu otomatis terdaftar.`,
+        }
+      : {
+          t: "Daftar",
+          b: `Klaim kursimu sebelum kuota ${ev.quota.toLocaleString("id-ID")} peserta habis. Pendaftaran gratis.`,
+        },
     { t: "Kerjakan tepat waktu", b: `${when}. Satu kali kesempatan, 100 menit sejak mulai.` },
     {
       t: discount ? "Cek peringkat & klaim diskon" : "Cek peringkat",

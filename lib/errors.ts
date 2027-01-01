@@ -42,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   EVENT_NOT_FOUND: "Acara tidak ditemukan.",
   INVALID_EVENT_DATA: "Pengaturan acara tidak valid.",
   EVENT_FULL: "Maaf, kuota peserta sudah penuh.",
+  EVENT_BUNDLE_REQUIRED: "Tryout Akbar ini khusus pembeli paket. Beli paketnya dulu, lalu kamu otomatis terdaftar.",
   EVENT_NOT_REGISTERED: "Daftar dulu di halaman Tryout Akbar untuk mengikuti tryout ini.",
   EVENT_NOT_OPEN: "Tryout Akbar belum dibuka. Kembali lagi sesuai jadwal.",
   EVENT_CLOSED: "Tryout Akbar sudah ditutup.",

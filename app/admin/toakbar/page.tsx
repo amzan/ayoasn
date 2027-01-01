@@ -20,7 +20,7 @@ import { pageParam, param } from "@/lib/admin/queries";
 import type { SectionStatus } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/auth";
 import { SITE_URL } from "@/lib/env";
-import { formatEventDate, formatEventTime, getEventStatus, listToAkbarBatches, TO_AKBAR_ID, toWibInput } from "@/lib/events";
+import { formatEventDate, formatEventTime, getEventAccess, getEventStatus, listToAkbarBatches, TO_AKBAR_ID, toWibInput } from "@/lib/events";
 import { createClient } from "@/lib/supabase/server";
 import { autofillPackage, setPackagePublished } from "../_actions/packages";
 import { createNextToAkbarBatch, createToAkbarPackage, saveToAkbarSettings } from "../_actions/events";
@@ -64,8 +64,9 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
   const eventId = selectedBatch?.id ?? TO_AKBAR_ID;
   const nextBatchNum = (batches[batches.length - 1]?.batch_number ?? 1) + 1;
 
-  const [ev, { data: event }, { data: regData, error: regError }] = await Promise.all([
+  const [ev, access, { data: event }, { data: regData, error: regError }] = await Promise.all([
     getEventStatus(supabase, eventId),
+    getEventAccess(supabase, eventId),
     supabase.from("events").select("package_slug").eq("id", eventId).maybeSingle(),
     supabase.rpc("admin_list_event_registrations", {
       p_event_id: eventId,
@@ -256,6 +257,31 @@ export default async function ToAkbarAdminPage({ searchParams }: PageProps<"/adm
                 />
               </Field>
             </div>
+
+            <h2 className="mt-6 mb-1 font-semibold">Syarat ikut</h2>
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="bundle_only"
+                defaultChecked={access.bundleOnly}
+                className="mt-0.5 size-4 accent-brand-600"
+              />
+              <span>
+                Khusus pembeli paket (pendaftaran gratis ditutup)
+                <span className="block text-slate-500">
+                  Paket yang berlaku: {access.forSale.map((b) => b.title).join(", ") || "belum ada"}. Atur di menu{" "}
+                  <Link href="/admin/bundel" className="text-brand-600 hover:underline">
+                    Paket Bundel
+                  </Link>
+                  . Pembeli selalu mendapat kursi walau kuota penuh.
+                </span>
+              </span>
+            </label>
+            {access.bundleOnly && access.forSale.length === 0 && (
+              <div className="mt-3">
+                <Notice tone="error">Belum ada paket aktif yang terhubung, jadi belum ada yang bisa ikut batch ini.</Notice>
+              </div>
+            )}
 
             <h2 className="mt-6 mb-1 font-semibold">Diskon setelah mengerjakan</h2>
             <p className="mb-4 text-sm text-slate-500">

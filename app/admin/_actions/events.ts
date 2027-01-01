@@ -29,6 +29,7 @@ export async function saveToAkbarSettings(eventId: string, formData: FormData): 
     p_quota: quota,
     p_discount_percent: discount,
     p_discount_until: discountUntil,
+    p_bundle_only: formData.get("bundle_only") === "on",
   });
   if (error) return fail(error);
   refresh();

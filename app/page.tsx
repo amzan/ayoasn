@@ -13,7 +13,7 @@ import { IndonesiaDotMap } from "@/components/IndonesiaDotMap";
 import { JsonLd } from "@/components/JsonLd";
 import { Parallax } from "@/components/Parallax";
 import { SITE_URL } from "@/lib/env";
-import { formatEventTime, getEventStatus, getLatestToAkbarId } from "@/lib/events";
+import { formatEventTime, getEventAccess, getEventStatus, getLatestToAkbarId } from "@/lib/events";
 import { applyFlashSale, getFlashSaleSettings, resolveActiveFlashSale } from "@/lib/flash-sale";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -524,7 +524,10 @@ async function FlashSaleBar() {
 async function TryoutAkbarBar() {
   const supabase = await createClient();
   const latestId = await getLatestToAkbarId(supabase);
-  const ev = await getEventStatus(supabase, latestId).catch(() => null);
+  const [ev, access] = await Promise.all([
+    getEventStatus(supabase, latestId).catch(() => null),
+    getEventAccess(supabase, latestId).catch(() => null),
+  ]);
   if (!ev || ev.phase === "ended") return null;
 
   const tanggal = new Date(ev.starts_at).toLocaleDateString("id-ID", {
@@ -551,8 +554,10 @@ async function TryoutAkbarBar() {
               <dd className="inline font-semibold text-slate-900">{pukul}</dd>
             </div>
             <div>
-              <dt className="inline font-medium text-slate-500">Kuota peserta: </dt>
-              <dd className="inline font-semibold tabular-nums text-slate-900">{kuota}</dd>
+              <dt className="inline font-medium text-slate-500">{access?.bundleOnly ? "Syarat ikut: " : "Kuota peserta: "}</dt>
+              <dd className="inline font-semibold tabular-nums text-slate-900">
+                {access?.bundleOnly ? `beli ${access.forSale.map((b) => b.title).join(" atau ") || "paket"}` : kuota}
+              </dd>
             </div>
           </dl>
         </div>

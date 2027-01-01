@@ -44,6 +44,35 @@ export async function getEventStatus(supabase: Client, id: string): Promise<Even
   return data as EventStatus | null;
 }
 
+export interface EventAccess {
+  /** true = pendaftaran gratis ditutup, peserta harus membeli salah satu bundel. */
+  bundleOnly: boolean;
+  /** Semua bundel yang terhubung, termasuk yang sudah tidak dijual. */
+  bundleIds: string[];
+  /** Bundel yang masih dijual. */
+  forSale: { id: string; title: string; price: number }[];
+}
+
+/** Syarat ikut acara (migrasi 20270101000062_toakbar_bundle_only.sql). */
+export async function getEventAccess(supabase: Client, id: string): Promise<EventAccess> {
+  const { data, error } = await supabase
+    .from("events")
+    .select("bundle_only, bundle_events(bundle_id, bundle:bundles(id, title, price, is_active))")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error("Gagal memuat syarat acara.");
+  // bundle null = bundel nonaktif (disembunyikan RLS dari peserta).
+  const rows = (data?.bundle_events ?? []) as unknown as {
+    bundle_id: string;
+    bundle: { id: string; title: string; price: number; is_active: boolean } | null;
+  }[];
+  return {
+    bundleOnly: Boolean(data?.bundle_only),
+    bundleIds: rows.map((r) => r.bundle_id),
+    forSale: rows.flatMap((r) => (r.bundle?.is_active ? [r.bundle] : [])).sort((a, b) => a.price - b.price),
+  };
+}
+
 /** Daftar seluruh batch Tryout Akbar (Batch #1, #2, dst.) urut dari Batch #1. */
 export async function listToAkbarBatches(supabase: Client): Promise<EventBatch[]> {
   const { data } = await supabase

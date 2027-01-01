@@ -1547,6 +1547,54 @@ await test("bundel + Tryout Akbar: pembeli otomatis terdaftar, kuota penuh tidak
   assert.deepEqual(await regs(B[0]), ["hemat-nanti"], "pendaftaran pembeli lama hilang");
 });
 
+await test("Tryout Akbar khusus pembeli bundel: daftar gratis ditolak, pembeli masuk, batch berikutnya mewarisi", async () => {
+  const HEMAT = "30000000-0000-4000-8000-000000000002";
+  const [OLD, FREE, FULL] = [1, 2, 3].map((n) => `a0000000-0000-4000-8000-0000000e0${n}00`);
+  await db.exec(`
+    insert into auth.users (id, email) values ('${OLD}', 'd1@example.test'), ('${FREE}', 'd2@example.test'), ('${FULL}', 'd3@example.test');
+    insert into public.events (id, title, package_slug, starts_at, ends_at, quota, series, batch_number) values
+      ('khusus', 'Khusus', 'khusus', now() + interval '1 day', now() + interval '2 days', 1, 'uji', 21);
+    insert into public.package_access (user_id, package_id) values ('${FULL}', '${PREMIUM}');`);
+  const reg = (uid) => rpc(uid, "register_event", { p_event_id: "khusus" });
+  const isIn = async (uid) => (await rpc(uid, "get_event_status", { p_event_id: "khusus" })).me.registered;
+  const order = (uid) => rpc(uid, "create_order", { p_bundle_id: HEMAT });
+  const link = (events) => rpc(ADMIN, "admin_save_bundle", {
+    p_bundle_id: HEMAT, p_title: "Paket Hemat Tryout", p_description: "", p_price: 35000, p_package_ids: [PREMIUM], p_event_ids: events });
+  const old = await order(OLD);
+  await fulfill(old.id, old.amount); // membeli sebelum acara dihubungkan
+  await expectError(order(FULL), /ALREADY_OWNED/); // isi sudah terbuka, belum ada acara
+
+  const at = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  const settings = { p_id: "khusus", p_starts_at: at(24), p_ends_at: at(48), p_quota: 1, p_discount_percent: 0, p_discount_until: null };
+  await rpc(ADMIN, "admin_save_event", { ...settings, p_bundle_only: true });
+  await rpc(ADMIN, "admin_save_event", settings); // tanpa p_bundle_only: tidak berubah
+  await expectError(reg(OLD), /EVENT_BUNDLE_REQUIRED/); // belum ada bundel terhubung
+  await link(["khusus"]);
+
+  await expectError(reg(FREE), /EVENT_BUNDLE_REQUIRED/);
+  const pending = await order(FREE);
+  await expectError(reg(FREE), /EVENT_BUNDLE_REQUIRED/); // pesanan belum lunas
+  await fulfill(pending.id, pending.amount);
+  assert.equal(await isIn(FREE), true);
+  await expectError(order(OLD), /ALREADY_OWNED/);
+  await reg(OLD); // pembeli lama cukup mendaftar, walau kuota 1 sudah penuh
+  assert.equal(await isIn(OLD), true);
+  const full = await order(FULL); // isi sudah terbuka, tetapi perlu bundel untuk ikut
+  await fulfill(full.id, full.amount);
+  assert.equal(await isIn(FULL), true);
+
+  const last = (await db.query(`select id from public.events where series = 'toakbar' order by batch_number desc limit 1`)).rows[0].id;
+  await db.query(`update public.events set bundle_only = true where id = $1`, [last]);
+  await link([last]);
+  const next = await rpc(ADMIN, "admin_create_next_toakbar_batch");
+  const { rows } = await db.query(
+    `select e.bundle_only, be.bundle_id from public.events e join public.bundle_events be on be.event_id = e.id where e.id = $1`, [next.id]);
+  assert.deepEqual(rows, [{ bundle_only: true, bundle_id: HEMAT }]);
+  await db.query(`delete from public.events where id = $1`, [next.id]);
+  await db.query(`update public.events set bundle_only = false where id = $1`, [last]);
+  await link([]);
+});
+
 console.log("\nMedia Sosial");
 await test("admin_save_social_links: hanya admin, wajib https, kosong = null, dibaca anon", async () => {
   await expectError(

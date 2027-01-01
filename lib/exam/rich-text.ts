@@ -12,5 +12,6 @@ export function splitMath(input: string): Segment[] {
     last = m.index + m[0].length;
   }
   if (last < input.length) out.push({ math: false, text: input.slice(last) });
-  return out.map((s) => (s.math ? s : { math: false, text: s.text.replace(/\\\$/g, "$") }));
+  // "%" polos = komentar di LaTeX (sisa rumus hilang), jadi jadikan "\%"; yang sudah "\%" dibiarkan.
+  return out.map((s) => (s.math ? { math: true, text: s.text.replace(/\\.|%/g, (m) => (m === "%" ? "\\%" : m)) } : { math: false, text: s.text.replace(/\\\$/g, "$") }));
 }

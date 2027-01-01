@@ -1,5 +1,6 @@
 // Uji logika klien ujian (tanpa browser). Jalankan: npm run test:exam
 import assert from "node:assert/strict";
+import katex from "katex";
 import { createAnswerSync, type Answer, type SendResult } from "../lib/exam/answer-sync.ts";
 import { evaluate, levelOf } from "../lib/exam/evaluation.ts";
 import { buildPreview, type PreviewRow } from "../lib/exam/preview.ts";
@@ -19,6 +20,15 @@ assert.deepEqual(splitMath("Harga \\$5 dan $x$"), [
   { math: true, text: "x" },
 ]);
 assert.deepEqual(splitMath("tanpa rumus $ tunggal"), [{ math: false, text: "tanpa rumus $ tunggal" }]);
+// "%" polos di dalam rumus tidak boleh jadi komentar LaTeX
+{
+  const [, math] = splitMath("Hasil dari $62{,}5% \\times 480 + 12{,}5% \\times 640 - 35% \\times 1.000$ adalah ....");
+  assert.equal(math.text, "62{,}5\\% \\times 480 + 12{,}5\\% \\times 640 - 35\\% \\times 1.000");
+  const html = katex.renderToString(math.text, { throwOnError: true });
+  assert.ok(html.includes("640") && html.includes("1.000"), "rumus tampil utuh");
+  assert.equal(splitMath("$25\\%$ dan 50%")[0].text, "25\\%", "yang sudah di-escape tetap");
+  assert.equal(splitMath("$25\\%$ dan 50%")[1].text, " dan 50%", "teks biasa tidak diubah");
+}
 console.log("  ✓ splitMath");
 
 // answer-sync: urutan, jawaban terbaru menang, gagal → tetap di antrean

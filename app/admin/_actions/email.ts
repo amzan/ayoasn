@@ -45,20 +45,42 @@ export async function sendAdminBroadcastEmail(formData: FormData): Promise<Actio
   }
 
   if (formData.get("confirm_send") !== "on") {
-    return fail("Centang kotak konfirmasi terlebih dahulu sebelum mengirim ke seluruh penerima.");
+    return fail("Centang kotak konfirmasi terlebih dahulu sebelum mengirim email.");
   }
 
-  const parsedAudience = AUDIENCE.safeParse(str(formData, "audience") || "all");
-  if (!parsedAudience.success) return fail("Target penerima tidak valid.");
-  const audience = parsedAudience.data;
+  let audience: "all" | "paid" | "free" | "selected";
+  let recipients: RecipientRow[];
 
-  const { data: recipientsData, error: recError } = await admin.supabase.rpc("admin_email_recipients", {
-    p_audience: audience,
-  });
-  if (recError) return fail(recError);
+  if (intent === "send_selected") {
+    const selectedSet = new Set(
+      formData
+        .getAll("selected_email")
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    if (selectedSet.size === 0) {
+      return fail("Centang minimal 1 alamat email pada daftar Belum / Gagal Terkirim.");
+    }
+    const { data: allData, error: allError } = await admin.supabase.rpc("admin_email_recipients", {
+      p_audience: "all",
+    });
+    if (allError) return fail(allError);
+    recipients = ((allData ?? []) as RecipientRow[]).filter((r) => selectedSet.has(r.email.toLowerCase()));
+    audience = "selected";
+  } else {
+    const parsedAudience = AUDIENCE.safeParse(str(formData, "audience") || "all");
+    if (!parsedAudience.success) return fail("Target penerima tidak valid.");
+    audience = parsedAudience.data;
 
-  const recipients = (recipientsData ?? []) as RecipientRow[];
-  if (recipients.length === 0) return fail("Tidak ada anggota dengan email valid pada segmen ini.");
+    const { data: recipientsData, error: recError } = await admin.supabase.rpc("admin_email_recipients", {
+      p_audience: audience,
+    });
+    if (recError) return fail(recError);
+    recipients = (recipientsData ?? []) as RecipientRow[];
+  }
+
+  if (recipients.length === 0) return fail("Tidak ada anggota dengan email valid pada pilihan ini.");
 
   const messages = recipients.map((r) => {
     const rendered = renderBroadcastEmail({ name: r.full_name, subject, body });
@@ -71,8 +93,21 @@ export async function sendAdminBroadcastEmail(formData: FormData): Promise<Actio
   });
 
   const result = await sendResendBatch(messages);
+  const byEmail = new Map<string, RecipientRow>();
+  for (const r of recipients) byEmail.set(r.email.toLowerCase(), r);
 
-  await admin.supabase.rpc("admin_log_email_broadcast", {
+  const deliveries = result.results.map((item) => {
+    const rec = byEmail.get(item.to.toLowerCase());
+    return {
+      user_id: rec?.user_id ?? null,
+      email: item.to,
+      full_name: rec?.full_name ?? null,
+      status: item.status,
+      error: item.error,
+    };
+  });
+
+  await admin.supabase.rpc("admin_log_email_broadcast_with_deliveries", {
     p_subject: subject,
     p_body: body,
     p_audience: audience,
@@ -81,6 +116,7 @@ export async function sendAdminBroadcastEmail(formData: FormData): Promise<Actio
     p_sent_count: result.sentCount,
     p_failed_count: result.failedCount,
     p_last_error: result.lastError,
+    p_deliveries: deliveries,
   });
 
   refresh();

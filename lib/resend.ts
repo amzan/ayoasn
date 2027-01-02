@@ -123,18 +123,34 @@ export async function sendResendEmail(message: EmailMessage): Promise<{ ok: true
   return { ok: true };
 }
 
+export interface BatchItemResult {
+  to: string;
+  status: "sent" | "failed";
+  error: string | null;
+}
+
 /** Kirim banyak email sekaligus dalam batch 100 penerima per request Resend. */
-export async function sendResendBatch(
-  messages: EmailMessage[],
-): Promise<{ sentCount: number; failedCount: number; lastError: string | null }> {
+export async function sendResendBatch(messages: EmailMessage[]): Promise<{
+  sentCount: number;
+  failedCount: number;
+  lastError: string | null;
+  results: BatchItemResult[];
+}> {
   const { apiKey, from, configured } = getResendConfig();
   if (!configured) {
-    return { sentCount: 0, failedCount: messages.length, lastError: "RESEND_API_KEY belum diatur di environment server." };
+    const err = "RESEND_API_KEY belum diatur di environment server.";
+    return {
+      sentCount: 0,
+      failedCount: messages.length,
+      lastError: err,
+      results: messages.map((m) => ({ to: m.to, status: "failed", error: err })),
+    };
   }
 
   let sentCount = 0;
   let failedCount = 0;
   let lastError: string | null = null;
+  const results: BatchItemResult[] = [];
 
   for (let i = 0; i < messages.length; i += BATCH_LIMIT) {
     const chunk = messages.slice(i, i + BATCH_LIMIT);
@@ -154,9 +170,12 @@ export async function sendResendBatch(
 
     if (res.ok) {
       sentCount += chunk.length;
+      for (const m of chunk) results.push({ to: m.to, status: "sent", error: null });
     } else {
+      const err = res.message ?? `HTTP ${res.status}`;
       failedCount += chunk.length;
-      lastError = res.message ?? `HTTP ${res.status}`;
+      lastError = err;
+      for (const m of chunk) results.push({ to: m.to, status: "failed", error: err });
     }
 
     if (i + BATCH_LIMIT < messages.length) {
@@ -164,5 +183,5 @@ export async function sendResendBatch(
     }
   }
 
-  return { sentCount, failedCount, lastError };
+  return { sentCount, failedCount, lastError, results };
 }

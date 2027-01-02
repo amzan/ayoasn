@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import { ActionForm, SubmitButton } from "@/components/admin/ActionForm";
+import {
+  EmailDeliveryPanels,
+  type SentRecipientItem,
+  type UnsentRecipientItem,
+} from "@/components/admin/EmailDeliveryPanels";
 import { Badge, Card, EmptyState, Field, formatDate, inputClass, Notice, PageHeader } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/auth";
 import { getResendConfig } from "@/lib/resend";
@@ -17,7 +22,7 @@ interface AudienceCounts {
 interface BroadcastRow {
   id: string;
   subject: string;
-  audience: "all" | "paid" | "free";
+  audience: "all" | "paid" | "free" | "selected";
   from_email: string;
   total_recipients: number;
   sent_count: number;
@@ -26,10 +31,17 @@ interface BroadcastRow {
   created_at: string;
 }
 
-const AUDIENCE_LABEL: Record<"all" | "paid" | "free", string> = {
+interface DeliverySummary {
+  total_sent_emails: number;
+  sent_list: SentRecipientItem[];
+  unsent_list: UnsentRecipientItem[];
+}
+
+const AUDIENCE_LABEL: Record<"all" | "paid" | "free" | "selected", string> = {
   all: "Semua Anggota",
   paid: "Sudah Pernah Transaksi",
   free: "Belum Pernah Transaksi",
+  selected: "Email Tercentang",
 };
 
 export default async function AdminEmailPage() {
@@ -37,8 +49,9 @@ export default async function AdminEmailPage() {
   const { configured, from } = getResendConfig();
 
   const supabase = await createClient();
-  const [{ data: countsData }, { data: historyData, error: historyError }] = await Promise.all([
+  const [{ data: countsData }, { data: summaryData }, { data: historyData, error: historyError }] = await Promise.all([
     supabase.rpc("admin_email_audience_counts"),
+    supabase.rpc("admin_email_delivery_summary"),
     supabase
       .from("email_broadcasts")
       .select("id, subject, audience, from_email, total_recipients, sent_count, failed_count, last_error, created_at")
@@ -47,6 +60,7 @@ export default async function AdminEmailPage() {
   ]);
 
   const counts = (countsData ?? { all: 0, paid: 0, free: 0 }) as AudienceCounts;
+  const summary = (summaryData ?? { total_sent_emails: 0, sent_list: [], unsent_list: [] }) as DeliverySummary;
   const broadcasts = (historyData ?? []) as BroadcastRow[];
 
   return (
@@ -73,6 +87,8 @@ export default async function AdminEmailPage() {
         <Badge tone="slate">Semua anggota: {counts.all.toLocaleString("id-ID")}</Badge>
         <Badge tone="green">Pernah transaksi: {counts.paid.toLocaleString("id-ID")}</Badge>
         <Badge tone="amber">Belum transaksi: {counts.free.toLocaleString("id-ID")}</Badge>
+        <Badge tone="green">Terkirim: {summary.total_sent_emails.toLocaleString("id-ID")} email</Badge>
+        <Badge tone="amber">Belum/gagal: {summary.unsent_list.length.toLocaleString("id-ID")} alamat</Badge>
       </div>
 
       <div className="space-y-6">
@@ -145,6 +161,12 @@ export default async function AdminEmailPage() {
                 Kirim ke Semua Penerima
               </SubmitButton>
             </div>
+
+            <EmailDeliveryPanels
+              totalSentEmails={summary.total_sent_emails}
+              sentList={summary.sent_list}
+              unsentList={summary.unsent_list}
+            />
           </ActionForm>
         </Card>
 

@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/admin/voucher", label: "Voucher" },
   { href: "/admin/game", label: "Meowi Quest" },
   { href: "/admin/toakbar", label: "Tryout Akbar" },
+  { href: "/admin/email", label: "Kirim Email" },
   { href: "/admin/popup", label: "Iklan Pop Up" },
   { href: "/admin/transaksi", label: "Transaksi" },
   { href: "/admin/affiliate", label: "Affiliate" },

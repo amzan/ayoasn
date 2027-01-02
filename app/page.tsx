@@ -99,9 +99,21 @@ export default function HomePage() {
           />
           <div className="relative mx-auto grid max-w-6xl items-end gap-8 px-4 pt-16 sm:pt-24 lg:grid-cols-[1.15fr_1fr]">
             <div className="pb-4 lg:pb-24">
-              <p className="mb-3 inline-block rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
-                Simulasi CAT SKD
-              </p>
+              <div className="mb-4 flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center rounded-full bg-accent-400 px-3 py-1 text-xs font-bold text-brand-900">
+                  Simulasi CAT SKD
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/45 bg-linear-to-r from-amber-400/20 via-yellow-300/15 to-amber-400/20 px-3.5 py-1 text-xs font-semibold tracking-wide text-amber-100 shadow-sm shadow-black/20 backdrop-blur-sm">
+                  <svg aria-hidden viewBox="0 0 20 20" fill="currentColor" className="size-3.5 shrink-0 text-amber-300">
+                    <path
+                      fillRule="evenodd"
+                      d="M10 1a.75.75 0 0 1 .56.25l1.95 2.18 2.86-.58a.75.75 0 0 1 .88.88l-.58 2.86 2.18 1.95a.75.75 0 0 1 0 1.12l-2.18 1.95.58 2.86a.75.75 0 0 1-.88.88l-2.86-.58-1.95 2.18a.75.75 0 0 1-1.12 0L7.49 16.77l-2.86.58a.75.75 0 0 1-.88-.88l.58-2.86L2.15 11.66a.75.75 0 0 1 0-1.12l2.18-1.95-.58-2.86a.75.75 0 0 1 .88-.88l2.86.58L9.44 1.25A.75.75 0 0 1 10 1Zm3.22 7.28a.75.75 0 1 0-1.06-1.06L9.25 10.13 7.84 8.72a.75.75 0 0 0-1.06 1.06l1.94 1.94a.75.75 0 0 0 1.06 0l3.44-3.44Z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Soal Sesuai Kisi-kisi KemenPANRB No. 674 2026</span>
+                </span>
+              </div>
               <h1 className="max-w-2xl text-3xl leading-tight font-extrabold sm:text-5xl">
                 Latihan SKD seperti hari ujian, kapan saja dari HP-mu.
               </h1>
